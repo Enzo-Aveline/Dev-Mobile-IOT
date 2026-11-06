@@ -43,6 +43,8 @@ constexpr uint8_t LED_PIN = 18;
 constexpr uint8_t DHT_PIN = 15;
 DHT dht(DHT_PIN, DHT22);
 unsigned long lastSample = 0;
+constexpr unsigned long SAMPLE_INTERVAL_MS = 5000;
+String sensorTopic = String(TOPIC_PREFIX) + "/sensors/room";
 String ledSetTopic = String(TOPIC_PREFIX) + "/led/set";
 String ledStateTopic = String(TOPIC_PREFIX) + "/led/state";
 bool statePending = false;
@@ -116,14 +118,26 @@ void loop() {
     if (mqtt.connected() && statePending) publishLedState();
   }
   delay(1);
-  if (millis() - lastSample < 2000) return;
+  if (millis() - lastSample < SAMPLE_INTERVAL_MS) return;
   lastSample = millis();
   float temperature = dht.readTemperature();
   float humidity = dht.readHumidity();
-  if (isnan(temperature) || isnan(humidity)) {
+  if (!isfinite(temperature) || !isfinite(humidity) ||
+      temperature < -40 || temperature > 80 || humidity < 0 || humidity > 100) {
     Serial.println("SmartRoom: lecture DHT22 impossible");
     return;
   }
   Serial.printf("SmartRoom: LED=%s temperature=%.1f C humidity=%.1f %%\n",
                 digitalRead(LED_PIN) == HIGH ? "ON" : "OFF", temperature, humidity);
+  if (!mqtt.connected()) {
+    Serial.println("Sensors not published: MQTT disconnected");
+    return;
+  }
+  JsonDocument reading;
+  reading["temperature"] = temperature;
+  reading["humidity"] = humidity;
+  char payload[96];
+  serializeJson(reading, payload, sizeof(payload));
+  bool published = mqtt.publish(sensorTopic.c_str(), payload, false);
+  Serial.printf("Sensors %s: %s\n", published ? "published" : "publish failed", payload);
 }
