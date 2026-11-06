@@ -63,3 +63,26 @@ Si Wokwi ne se connecte pas, relever le code `MQTT connect failed`, vérifier l'
 ## Incident de connexion rapporté
 
 L’utilisateur constate une reconnexion permanente côté mobile ; la capture Wokwi montre `MQTT connect failed: -4` (timeout MQTT). Les nouveaux essais depuis l’environnement de développement échouent avant CONNACK sur les points d’accès publics TCP/TLS et WebSocket. La cause précise reste indéterminée ; le service public ou son accès réseau est suspecté, sans preuve de panne générale. L’application affiche désormais la dernière erreur MQTT au lieu de la masquer derrière le statut de reconnexion. La tâche reste En cours.
+
+## Test téléphone sur Mosquitto Docker local
+
+Le port TCP reste limité à 127.0.0.1. Pour rendre uniquement le port WebSocket accessible sur l’IP Wi-Fi du PC :
+
+```bash
+SMARTROOM_LAN_IP=172.20.10.2 docker compose -f infra/compose.yaml -p smartroom-diagnostic up -d
+node scripts/check-mqtt.cjs mqtt://127.0.0.1:1883 ws://172.20.10.2:9001
+```
+
+L’IP détectée lors de la configuration est 172.20.10.2. Si le PC change de réseau, adapter cette IP (commande `ip -4 route get 1.1.1.1`), relancer Docker avec la nouvelle IP et adapter `mobile/.env` :
+
+```text
+EXPO_PUBLIC_MQTT_URL=ws://172.20.10.2:9001
+```
+
+Le fichier `.env` local est ignoré par Git. Redémarrer Expo avec `npx expo start --clear`. Téléphone et PC doivent pouvoir communiquer sur le même réseau local. Appuyer sur **Tester le broker seul** : le message **Téléphone ↔ broker confirmé (sans Wokwi)** valide un aller-retour du téléphone via le broker, sur un topic propre à cette session mobile.
+
+Cette recette utilise WS sans TLS et sans identifiants sur le réseau de test local. Aucun port n’est ouvert sur le routeur. Ne pas utiliser cette configuration pour un déploiement Internet.
+
+Le bouton **Tester l’échange avec Wokwi** attend toujours un vrai ESP32 ; Wokwi en ligne n’accède pas directement à cette IP privée. Un test broker seul réussi ne valide pas la chaîne Wokwi.
+
+Arrêt : `docker compose -f infra/compose.yaml -p smartroom-diagnostic down`.

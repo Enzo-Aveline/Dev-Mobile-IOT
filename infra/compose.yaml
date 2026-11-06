@@ -3,6 +3,6 @@ services:
     image: eclipse-mosquitto:2.0.22
     ports:
       - "127.0.0.1:1883:1883"
-      - "127.0.0.1:9001:9001"
+      - "${SMARTROOM_LAN_IP:-127.0.0.1}:9001:9001"
     volumes:
       - ./mosquitto/local.conf:/mosquitto/config/mosquitto.conf:ro

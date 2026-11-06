@@ -13,9 +13,16 @@ export default function App() {
   const [lastError, setLastError] = useState('');
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState('Aucun test effectué');
+  const [localResult, setLocalResult] = useState('');
+  const localPending = useRef<string | null>(null);
+  const localTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localTopic = useRef(`${topicPrefix}/mobile-check/${Math.random().toString(16).slice(2)}`);
 
   useEffect(() => {
     const clearPending = () => {
+      if (localTimer.current) clearTimeout(localTimer.current);
+      if (localPending.current) setLocalResult('Test broker interrompu : connexion perdue');
+      localPending.current = null;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       if (pending.current) setResult('Test interrompu : connexion perdue');
@@ -31,15 +38,22 @@ export default function App() {
     connection.on('connect', () => {
       setLastError('');
       setStatus('Broker connecté · abonnement…');
-      connection.subscribe(`${topicPrefix}/probe/ack`, { qos: 1 }, (error, grants) => {
+      connection.subscribe([`${topicPrefix}/probe/ack`, localTopic.current], { qos: 1 }, (error, grants) => {
         if (error || !grants?.length || grants.some(g => Number(g.qos) === 128)) {
           setReady(false); setStatus('Abonnement refusé'); return;
         }
-        setReady(true); setStatus('Broker connecté via WSS');
+        setReady(true); setStatus(mqttUrl.startsWith('wss:') ? 'Broker connecté via WSS' : 'Broker local connecté via WS');
       });
     });
     connection.on('message', (topic, payload, packet) => {
-      if (topic !== `${topicPrefix}/probe/ack` || packet.retain) return;
+      if (packet.retain) return;
+      if (topic === localTopic.current && localPending.current && payload.toString() === localPending.current) {
+        if (localTimer.current) clearTimeout(localTimer.current);
+        localPending.current = null;
+        setLocalResult('Téléphone ↔ broker confirmé (sans Wokwi)');
+        return;
+      }
+      if (topic !== `${topicPrefix}/probe/ack`) return;
       if (!pending.current || payload.toString() !== pending.current) return;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
@@ -57,12 +71,25 @@ export default function App() {
     });
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      if (localTimer.current) clearTimeout(localTimer.current);
+      localPending.current = null;
       pending.current = null;
       connection.removeAllListeners();
       connection.end(true);
       client.current = null;
     };
   }, []);
+
+  function testLocal() {
+    if (!ready || !client.current?.connected || localPending.current) return;
+    const nonce = `local-${Date.now()}-${Math.random()}`;
+    localPending.current = nonce;
+    setLocalResult('Vérification téléphone ↔ broker…');
+    localTimer.current = setTimeout(() => {
+      localPending.current = null; setLocalResult('Pas de retour du broker après 10 secondes');
+    }, 10000);
+    client.current.publish(localTopic.current, nonce, { qos: 1, retain: false });
+  }
 
   function testExchange() {
     if (!ready || !client.current?.connected || pending.current) return;
@@ -94,6 +121,11 @@ export default function App() {
           <Text style={styles.body}>{mqttUrl}</Text>
           {!!lastError && <Text selectable style={styles.result}>Dernière erreur : {lastError}</Text>}
           <Text style={styles.body}>Topic : {topicPrefix}</Text>
+          <Pressable accessibilityRole="button" disabled={!ready} onPress={testLocal}
+            style={[styles.button, !ready && styles.disabled]}>
+            <Text style={styles.buttonText}>Tester le broker seul</Text>
+          </Pressable>
+          {!!localResult && <Text accessibilityLiveRegion="polite" style={styles.result}>{localResult}</Text>}
           <Pressable accessibilityRole="button" disabled={!ready || testing} onPress={testExchange}
             style={[styles.button, (!ready || testing) && styles.disabled]}>
             <Text style={styles.buttonText}>{testing ? 'Test en cours…' : 'Tester l’échange avec Wokwi'}</Text>
