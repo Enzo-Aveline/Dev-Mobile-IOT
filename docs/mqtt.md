@@ -3,7 +3,7 @@
 ## Recette téléphone + Wokwi en ligne
 
 1. Dans le projet Wokwi existant, remplacer `sketch.ino` par **tout** le contenu de `firmware/src/main.cpp` (certificat TLS inclus). Garder le circuit.
-2. Ajouter **PubSubClient** dans Library Manager en plus des bibliothèques DHT déjà installées. La liste complète est dans `firmware/libraries.txt`.
+2. Remplacer le contenu de `libraries.txt` dans Wokwi par celui de `firmware/libraries.txt`. Le firmware utilise **PubSubClient 2.8 de Nick O’Leary (knolleary)**. Supprimer toute autre bibliothèque MQTT fournissant `PubSubClient.h` (notamment la variante Imroy qui utilise `set_server` / `set_callback`).
 3. Démarrer Wokwi. Attendre le log `MQTT connected; subscribe smartroom/demo-7e4c918b/probe/ping`. La connexion nécessite le Wi-Fi Wokwi-GUEST et une horloge NTP synchronisée pour vérifier le certificat TLS.
 4. Dans un terminal, lancer `cd mobile`, puis `npm install` et `npx expo start --clear`. Ouvrir/recharger l'application sur téléphone.
 5. Attendre **Broker connecté via WSS**, puis appuyer sur **Tester l’échange avec Wokwi**.
