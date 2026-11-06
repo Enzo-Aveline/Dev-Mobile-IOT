@@ -124,3 +124,9 @@ Le 6 novembre 2026, l’utilisateur choisit de poursuivre l’application avec E
 ## Tâche 07 — Client MQTT React Native validé
 
 Le critère « souscription et publication via WebSocket sur téléphone » a déjà été validé pendant la tâche 03 : Expo Go, MQTT.js, WSS sur EMQX, publication ping et réception de la réponse Wokwi avec identifiant vérifié. L’utilisateur avait confirmé le succès. La tâche 07 est clôturée en réutilisant cette preuve, sans nouveau test revendiqué. Tableau de bord, commandes LED mobiles et mesures mobiles restent à réaliser dans les tâches 08 à 10.
+
+## Diagnostic de démarrage Wi-Fi / NTP
+
+Si les mesures série apparaissent mais qu’aucune ligne `MQTT TLS connecting` n’apparaît, le démarrage est bloqué avant MQTT : Wi-Fi ou horloge NTP. Le firmware affiche désormais la phase exacte, démarre NTP après obtention de l’IP et relance Wi-Fi/NTP après 30 secondes d’attente. TLS reste vérifié.
+
+Séquence attendue : `WiFi connected; IP=...`, `NTP synchronization started`, `Clock synchronized; TLS ready`, puis `MQTT connected` et `Sensors published`. Si `Waiting for WiFi` ou `waiting for NTP reply` persiste, arrêter la simulation, recharger la page Wokwi et relancer. La passerelle publique peut être temporairement indisponible ; ces diagnostics n’affirment pas la cause réseau et ne constituent pas une validation du correctif dans Wokwi.

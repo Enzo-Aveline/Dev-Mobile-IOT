@@ -38,6 +38,57 @@ PubSubClient mqtt(transport);
 String pingTopic = String(TOPIC_PREFIX) + "/probe/ping";
 String ackTopic = String(TOPIC_PREFIX) + "/probe/ack";
 unsigned long lastConnect = 0;
+unsigned long lastNetworkLog = 0;
+unsigned long lastWifiRetry = 0;
+unsigned long lastClockRetry = 0;
+bool wifiWasConnected = false;
+bool clockStarted = false;
+bool clockReported = false;
+
+bool networkReady() {
+  const unsigned long now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiWasConnected) {
+      Serial.println("WiFi lost; MQTT paused");
+      mqtt.disconnect();
+    }
+    wifiWasConnected = false;
+    clockStarted = false;
+    if (now - lastNetworkLog >= 5000) {
+      lastNetworkLog = now;
+      Serial.printf("Waiting for WiFi Wokwi-GUEST; status=%d\n", (int)WiFi.status());
+    }
+    if (now - lastWifiRetry >= 30000) {
+      lastWifiRetry = now;
+      Serial.println("Retry WiFi connection");
+      WiFi.disconnect();
+      WiFi.begin("Wokwi-GUEST", "", 6);
+    }
+    return false;
+  }
+  if (!wifiWasConnected) {
+    wifiWasConnected = true;
+    Serial.printf("WiFi connected; IP=%s\n", WiFi.localIP().toString().c_str());
+  }
+  if (time(nullptr) <= 1700000000) {
+    if (!clockStarted || now - lastClockRetry >= 30000) {
+      clockStarted = true;
+      lastClockRetry = now;
+      configTime(0, 0, "time.google.com", "pool.ntp.org", "time.cloudflare.com");
+      Serial.println("NTP synchronization started (TLS requires a valid clock)");
+    }
+    if (now - lastNetworkLog >= 5000) {
+      lastNetworkLog = now;
+      Serial.println("WiFi connected; waiting for NTP reply, MQTT not started");
+    }
+    return false;
+  }
+  if (!clockReported) {
+    clockReported = true;
+    Serial.println("Clock synchronized; TLS ready");
+  }
+  return true;
+}
 
 constexpr uint8_t LED_PIN = 18;
 constexpr uint8_t DHT_PIN = 15;
@@ -88,7 +139,7 @@ void setup() {
   Serial.println("SmartRoom: firmware ready");
   WiFi.mode(WIFI_STA);
   WiFi.begin("Wokwi-GUEST", "", 6);
-  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  WiFi.setAutoReconnect(true);
   transport.setCACert(ROOT_CA);
   transport.setHandshakeTimeout(10);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
@@ -99,7 +150,7 @@ void setup() {
 }
 
 void loop() {
-  if (WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000) {
+  if (networkReady()) {
     if (!mqtt.connected() && millis() - lastConnect >= 5000) {
       lastConnect = millis();
       String clientId = "sr-esp-" + String((uint32_t)ESP.getEfuseMac(), HEX);
