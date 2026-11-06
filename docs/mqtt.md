@@ -120,3 +120,7 @@ Arrêt : `docker compose -f infra/compose.yaml -p smartroom-diagnostic down`.
 ## Décision de poursuite
 
 Le 6 novembre 2026, l’utilisateur choisit de poursuivre l’application avec EMQX. La tâche 03 est clôturée avec cette adaptation explicite. L’installation d’un Mosquitto privé, la migration et les essais de déploiement sont reportés dans la tâche Notion « Mise en production — Installer Mosquitto et migrer depuis EMQX » : https://app.notion.com/p/410d8ec18af4810cae4de28d1aa6fc49 . Les réserves historiques de statut ci-dessus sont remplacées par cette décision ; le trajet public Mosquitto n’est toujours pas attesté.
+
+## Tâche 07 — Client MQTT React Native validé
+
+Le critère « souscription et publication via WebSocket sur téléphone » a déjà été validé pendant la tâche 03 : Expo Go, MQTT.js, WSS sur EMQX, publication ping et réception de la réponse Wokwi avec identifiant vérifié. L’utilisateur avait confirmé le succès. La tâche 07 est clôturée en réutilisant cette preuve, sans nouveau test revendiqué. Tableau de bord, commandes LED mobiles et mesures mobiles restent à réaliser dans les tâches 08 à 10.
