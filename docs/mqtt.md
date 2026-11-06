@@ -20,7 +20,7 @@ Test réel depuis le PC, TLS ↔ WSS, réussi :
 node scripts/check-mqtt.cjs mqtts://broker.emqx.io:8883 wss://broker.emqx.io:8084/mqtt
 ```
 
-Résultat : `TCP RX ping`, `WS RX ack`, `PASS: WS → TCP → WS`. Cela ne remplace pas encore la vérification sur le téléphone et Wokwi.
+Résultat : `TCP RX ping`, `WS RX ack`, `PASS: WS → TCP → WS`. Le 6 novembre 2026, l’utilisateur confirme également que le test d’échange depuis le téléphone avec Wokwi fonctionne via EMQX. Les essais de coupure/reprise ne sont pas encore confirmés. Le trajet public Mosquitto reste non validé.
 
 Sources : https://www.emqx.com/en/mqtt/public-mqtt5-broker ; https://github.com/emqx/MQTT-Client-Examples ; CA : https://assets.emqx.com/data/broker.emqx.io-ca.crt .
 
