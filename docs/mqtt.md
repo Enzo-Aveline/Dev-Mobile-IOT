@@ -1,3 +1,33 @@
+# Test public actuel — EMQX
+
+Le serveur public Mosquitto n’ayant pas permis la connexion, le diagnostic utilise temporairement **EMQX**. Ce serveur n’est pas Mosquitto : il ne valide pas l’exigence de déploiement Mosquitto. Le broker Docker local reste disponible séparément et la liaison téléphone ↔ Mosquitto local est validée par l’utilisateur.
+
+## À faire maintenant
+
+1. Dans Wokwi, remplacer entièrement `sketch.ino` par `firmware/src/main.cpp`, y compris le certificat DigiCert. Conserver `libraries.txt` avec `PubSubClient@2.8`.
+2. Démarrer Wokwi et attendre `MQTT connected; subscribe ...`.
+3. Redémarrer Expo avec `cd mobile` puis `npx expo start --clear`. L’écran doit afficher `wss://broker.emqx.io:8084/mqtt`.
+4. Appuyer sur **Tester l’échange avec Wokwi**, attendre la confirmation ; vérifier `MQTT RX ping` et `MQTT TX ack` dans Wokwi.
+5. Arrêter Wokwi et refaire le test : absence de réponse attendue après 10 secondes. Redémarrer et retester.
+
+Configuration : ESP32 sur `broker.emqx.io:8883` avec validation TLS et CA DigiCert fournie par EMQX ; mobile sur `wss://broker.emqx.io:8084/mqtt`. Préfixe commun inchangé : `smartroom/demo-7e4c918b`. Le serveur public est destiné aux tests ; aucun message sensible, aucune garantie d’authenticité de l’objet sur ces topics publics.
+
+## Preuve obtenue
+
+Test réel depuis le PC, TLS ↔ WSS, réussi :
+
+```bash
+node scripts/check-mqtt.cjs mqtts://broker.emqx.io:8883 wss://broker.emqx.io:8084/mqtt
+```
+
+Résultat : `TCP RX ping`, `WS RX ack`, `PASS: WS → TCP → WS`. Cela ne remplace pas encore la vérification sur le téléphone et Wokwi.
+
+Sources : https://www.emqx.com/en/mqtt/public-mqtt5-broker ; https://github.com/emqx/MQTT-Client-Examples ; CA : https://assets.emqx.com/data/broker.emqx.io-ca.crt .
+
+---
+
+## Historique des configurations précédentes
+
 # Tâche 03 — Connexion MQTT
 
 ## Recette téléphone + Wokwi en ligne
