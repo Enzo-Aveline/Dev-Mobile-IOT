@@ -27,4 +27,4 @@ Configuration du script : `MQTT_URL` et `MQTT_TOPIC_PREFIX`, par défaut EMQX TL
 
 ## Validation
 
-Compilation firmware et syntaxe du script vérifiées localement. Réception réelle des mesures depuis Wokwi et modification des valeurs : en attente de confirmation utilisateur.
+Compilation firmware et syntaxe du script vérifiées localement. L’utilisateur confirme dans la conversation la réception des mesures depuis Wokwi via EMQX avec le script PC. Tâche 06 clôturée sur cette confirmation ; la cadence reste configurée à 5 secondes de temps simulé, sans mesure précise de latence réseau revendiquée.
