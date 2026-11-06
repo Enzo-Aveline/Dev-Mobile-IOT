@@ -32,4 +32,4 @@ Arrêter Wokwi puis lancer le script : il doit échouer après 20 secondes, sans
 
 ## Preuves
 
-Compilation ESP32 vérifiée localement. Recette réelle ON/OFF sur Wokwi : en attente de confirmation de l’utilisateur.
+Compilation ESP32 vérifiée localement. Le 6 novembre 2026, l’utilisateur confirme le fonctionnement des commandes ON puis OFF et du retour d’état avec Wokwi via EMQX. Critère de la tâche 05 satisfait. Les essais complémentaires (commande répétée, payload invalide, coupure) ne sont pas attestés par ce retour.
