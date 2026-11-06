@@ -21,4 +21,4 @@ Le tableau de bord affiche la connexion broker, l’état LED, la température e
 
 ## Validation
 
-Vérification TypeScript et export Android exécutés. Rendu et réception réelle dans le tableau de bord sur téléphone à confirmer par l’utilisateur.
+Vérification TypeScript et export Android exécutés. L’utilisateur confirme que le tableau de bord s’affiche correctement sur son téléphone. Le critère LED, température, humidité et connexion visibles est validé. Le test spécifique du marquage des données anciennes après arrêt Wokwi n’a pas été confirmé séparément. Tâche 08 clôturée.
