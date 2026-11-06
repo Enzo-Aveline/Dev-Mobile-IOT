@@ -1,5 +1,7 @@
 # SmartRoom
 
+Évolution planifiée : [présence, luminosité, deux lampes et chauffage](docs/automation-spec.md). Le code actuel reste celui du socle validé ; voir cette spécification pour le nouveau périmètre.
+
 Projet pédagogique React Native / ESP32 simulé.
 
 Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
