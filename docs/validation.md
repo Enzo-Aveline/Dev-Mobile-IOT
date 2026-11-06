@@ -11,12 +11,14 @@ Réalisée le 6 novembre 2026.
 - Firmware compilé avec PlatformIO 6.2.0 et espressif32 6.12.0 : SUCCESS. RAM 21 488 octets ; flash 270 929 octets. Fichiers `firmware.bin` et `firmware.elf` générés dans `firmware/.pio/build/esp32dev/`.
 - `expo install --check` hors ligne : dépendances déclarées à jour (contrôle limité sans accès au service Expo ; tentative en ligne expirée).
 
-## Validation manuelle encore nécessaire
+## Validation manuelle rapportée par l’utilisateur
 
-- Ouvrir l'application sur un téléphone avec Expo Go compatible.
-- Démarrer Wokwi, constater le message de boot, le clignotement de LED et les lectures DHT22 ; modifier les valeurs et joindre une capture ou un log.
+Le 6 novembre 2026, l’utilisateur confirme dans la conversation :
 
-Le simulateur Wokwi n'a pas été exécuté ici. Une compilation réussie ne prouve pas le démarrage dans Wokwi. Le critère global « dépôt, application et firmware Wokwi démarrent » reste donc partiellement validé ; conserver la tâche En cours jusqu'à ces deux observations.
+- Expo fonctionne localement sur le PC et l’application est accessible sur son téléphone.
+- Le projet Wokwi fonctionne en ligne avec la LED qui clignote.
+
+Ces observations complètent les vérifications techniques et valident le critère de démarrage de la tâche 02. La simulation a été exécutée par l’utilisateur ; aucune capture ni vérification DHT22 ou MQTT de bout en bout n’est attestée par ce retour. Ces validations fonctionnelles appartiennent aux tâches suivantes.
 
 ## Limites du socle
 
