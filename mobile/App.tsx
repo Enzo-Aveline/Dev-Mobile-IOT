@@ -10,6 +10,7 @@ export default function App() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState('Connexion…');
   const [ready, setReady] = useState(false);
+  const [lastError, setLastError] = useState('');
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState('Aucun test effectué');
 
@@ -28,6 +29,7 @@ export default function App() {
     });
     client.current = connection;
     connection.on('connect', () => {
+      setLastError('');
       setStatus('Broker connecté · abonnement…');
       connection.subscribe(`${topicPrefix}/probe/ack`, { qos: 1 }, (error, grants) => {
         if (error || !grants?.length || grants.some(g => Number(g.qos) === 128)) {
@@ -45,7 +47,11 @@ export default function App() {
       setTesting(false);
       setResult('Échange confirmé : téléphone → ESP32 → téléphone');
     });
-    connection.on('error', () => { setStatus('Erreur MQTT · nouvelle tentative…'); });
+    connection.on('error', (error) => {
+      setLastError(error.message || 'Erreur réseau MQTT sans détail');
+      setStatus('Erreur MQTT · nouvelle tentative…');
+    });
+    connection.on('offline', () => { setReady(false); });
     connection.on('close', () => {
       setReady(false); setStatus('Déconnecté · reconnexion…'); clearPending();
     });
@@ -86,6 +92,7 @@ export default function App() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{status}</Text>
           <Text style={styles.body}>{mqttUrl}</Text>
+          {!!lastError && <Text selectable style={styles.result}>Dernière erreur : {lastError}</Text>}
           <Text style={styles.body}>Topic : {topicPrefix}</Text>
           <Pressable accessibilityRole="button" disabled={!ready || testing} onPress={testExchange}
             style={[styles.button, (!ready || testing) && styles.disabled]}>

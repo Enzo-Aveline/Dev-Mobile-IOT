@@ -59,3 +59,7 @@ Si Wokwi ne se connecte pas, relever le code `MQTT connect failed`, vérifier l'
 - https://test.mosquitto.org/ — ports et limites du serveur public.
 - https://docs.wokwi.com/guides/esp32-wifi — accès Internet Wokwi-GUEST.
 - https://github.com/mqttjs/MQTT.js — client WebSocket React Native.
+
+## Incident de connexion rapporté
+
+L’utilisateur constate une reconnexion permanente côté mobile ; la capture Wokwi montre `MQTT connect failed: -4` (timeout MQTT). Les nouveaux essais depuis l’environnement de développement échouent avant CONNACK sur les points d’accès publics TCP/TLS et WebSocket. La cause précise reste indéterminée ; le service public ou son accès réseau est suspecté, sans preuve de panne générale. L’application affiche désormais la dernière erreur MQTT au lieu de la masquer derrière le statut de reconnexion. La tâche reste En cours.
