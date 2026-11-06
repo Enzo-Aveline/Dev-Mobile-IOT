@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <DHT.h>
+#include <ArduinoJson.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
@@ -38,19 +39,44 @@ String pingTopic = String(TOPIC_PREFIX) + "/probe/ping";
 String ackTopic = String(TOPIC_PREFIX) + "/probe/ack";
 unsigned long lastConnect = 0;
 
-void onMessage(char* topic, byte* payload, unsigned int length) {
-  if (String(topic) != pingTopic || length == 0 || length > 100) return;
-  Serial.printf("MQTT RX ping: %.*s\n", (int)length, (char*)payload);
-  bool sent = mqtt.publish(ackTopic.c_str(), payload, length, false);
-  Serial.println(sent ? "MQTT TX ack" : "MQTT TX ack failed");
-}
-
-
 constexpr uint8_t LED_PIN = 18;
 constexpr uint8_t DHT_PIN = 15;
 DHT dht(DHT_PIN, DHT22);
 unsigned long lastSample = 0;
-bool ledOn = false;
+String ledSetTopic = String(TOPIC_PREFIX) + "/led/set";
+String ledStateTopic = String(TOPIC_PREFIX) + "/led/state";
+bool statePending = false;
+
+void publishLedState() {
+  // GPIO lu après application de la commande ; pas de capteur optique.
+  bool on = digitalRead(LED_PIN) == HIGH;
+  const char* state = on ? "{\"on\":true}" : "{\"on\":false}";
+  statePending = !mqtt.publish(ledStateTopic.c_str(), state, true);
+  Serial.printf("LED state %s: %s\n", statePending ? "publish failed" : "published", state);
+}
+
+void onMessage(char* topic, byte* payload, unsigned int length) {
+  if (String(topic) == pingTopic) {
+    if (length == 0 || length > 100) return;
+    Serial.printf("MQTT RX ping: %.*s\n", (int)length, (char*)payload);
+    bool sent = mqtt.publish(ackTopic.c_str(), payload, length, false);
+    Serial.println(sent ? "MQTT TX ack" : "MQTT TX ack failed");
+    return;
+  }
+  if (String(topic) != ledSetTopic) return;
+  if (length == 0 || length > 100) {
+    Serial.println("LED command rejected: invalid size"); return;
+  }
+  JsonDocument command;
+  if (deserializeJson(command, payload, length) || !command.is<JsonObject>() ||
+      !command["on"].is<bool>()) {
+    Serial.println("LED command rejected: expected JSON boolean on"); return;
+  }
+  bool on = command["on"].as<bool>();
+  digitalWrite(LED_PIN, on ? HIGH : LOW);
+  Serial.printf("LED command applied: %s\n", on ? "ON" : "OFF");
+  publishLedState();
+}
 
 void setup() {
   Serial.begin(115200);
@@ -77,8 +103,9 @@ void loop() {
       String clientId = "sr-esp-" + String((uint32_t)ESP.getEfuseMac(), HEX);
       Serial.printf("MQTT TLS connecting to %s:%u\n", MQTT_HOST, MQTT_PORT);
       if (mqtt.connect(clientId.c_str())) {
-        if (mqtt.subscribe(pingTopic.c_str(), 1)) {
-          Serial.printf("MQTT connected; subscribe %s\n", pingTopic.c_str());
+        if (mqtt.subscribe(pingTopic.c_str(), 1) && mqtt.subscribe(ledSetTopic.c_str(), 1)) {
+          Serial.printf("MQTT connected; subscribe %s and %s\n", pingTopic.c_str(), ledSetTopic.c_str());
+          publishLedState();
         } else {
           Serial.println("MQTT subscribe failed");
           mqtt.disconnect();
@@ -86,12 +113,11 @@ void loop() {
       } else Serial.printf("MQTT connect failed: %d\n", mqtt.state());
     }
     mqtt.loop();
+    if (mqtt.connected() && statePending) publishLedState();
   }
   delay(1);
   if (millis() - lastSample < 2000) return;
   lastSample = millis();
-  ledOn = !ledOn;
-  digitalWrite(LED_PIN, ledOn);
   float temperature = dht.readTemperature();
   float humidity = dht.readHumidity();
   if (isnan(temperature) || isnan(humidity)) {
@@ -99,5 +125,5 @@ void loop() {
     return;
   }
   Serial.printf("SmartRoom: LED=%s temperature=%.1f C humidity=%.1f %%\n",
-                ledOn ? "ON" : "OFF", temperature, humidity);
+                digitalRead(LED_PIN) == HIGH ? "ON" : "OFF", temperature, humidity);
 }

@@ -43,13 +43,13 @@ cd firmware
 pio run
 ```
 
-Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED qui alterne toutes les 2 secondes, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
+Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED initialement éteinte, commandable par MQTT, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
 
 Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32, copier `firmware/src/main.cpp` dans `sketch.ino`, remplacer `diagram.json` par le fichier fourni et ajouter **DHT sensor library** et **Adafruit Unified Sensor** et **PubSubClient** via Library Manager. Démarrer la simulation.
 
 Câblage : LED GPIO18 avec résistance 220 Ω ; DHT22 DATA GPIO15, alimentation 3,3 V et masse commune.
 
-Le firmware conserve le clignotement local et ajoute le test MQTT décrit dans `docs/mqtt.md`. Le pilotage LED distant sera intégré dans les tâches suivantes.
+Le firmware pilote la LED par MQTT et conserve le test de connexion. Voir [le test LED](docs/led.md) et [la recette MQTT](docs/mqtt.md).
 
 ## Références
 
