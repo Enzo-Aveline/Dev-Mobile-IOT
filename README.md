@@ -1,6 +1,8 @@
 # SmartRoom
 
-Initialisation du projet pédagogique React Native / ESP32 simulé.
+Projet pédagogique React Native / ESP32 simulé.
+
+Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 
 ## Structure
 
@@ -20,7 +22,7 @@ npm start
 
 Scanner le QR code avec Expo Go, téléphone et ordinateur sur le même réseau. Si le réseau bloque la connexion, essayer `npx expo start --tunnel` (installation du tunnel proposée par Expo). Si Expo Go ne prend pas en charge le SDK installé, utiliser un development build compatible.
 
-Attendu : écran SmartRoom, « Application initialisée » et « Broker non configuré · déconnecté ». Aucune mesure ni connexion MQTT n'est simulée dans l'application.
+Attendu : écran SmartRoom avec état de connexion MQTT et bouton de test. Les mesures ne sont pas encore intégrées. Le nouvel écran MQTT de la tâche 03 permet un test d’échange avec Wokwi.
 
 Vérifications :
 
@@ -43,11 +45,11 @@ pio run
 
 Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED qui alterne toutes les 2 secondes, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
 
-Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32, copier `firmware/src/main.cpp` dans `sketch.ino`, remplacer `diagram.json` par le fichier fourni et ajouter **DHT sensor library** et **Adafruit Unified Sensor** via Library Manager. Démarrer la simulation.
+Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32, copier `firmware/src/main.cpp` dans `sketch.ino`, remplacer `diagram.json` par le fichier fourni et ajouter **DHT sensor library** et **Adafruit Unified Sensor** et **PubSubClient** via Library Manager. Démarrer la simulation.
 
 Câblage : LED GPIO18 avec résistance 220 Ω ; DHT22 DATA GPIO15, alimentation 3,3 V et masse commune.
 
-Ce firmware est un test de démarrage local. L'intégration Wi-Fi/MQTT et le pilotage distant relèvent des tâches suivantes ; le clignotement automatique sera remplacé à cette étape.
+Le firmware conserve le clignotement local et ajoute le test MQTT décrit dans `docs/mqtt.md`. Le pilotage LED distant sera intégré dans les tâches suivantes.
 
 ## Références
 

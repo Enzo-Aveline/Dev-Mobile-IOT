@@ -1,0 +1,61 @@
+# Tâche 03 — Connexion MQTT
+
+## Recette téléphone + Wokwi en ligne
+
+1. Dans le projet Wokwi existant, remplacer `sketch.ino` par **tout** le contenu de `firmware/src/main.cpp` (certificat TLS inclus). Garder le circuit.
+2. Ajouter **PubSubClient** dans Library Manager en plus des bibliothèques DHT déjà installées. La liste complète est dans `firmware/libraries.txt`.
+3. Démarrer Wokwi. Attendre le log `MQTT connected; subscribe smartroom/demo-7e4c918b/probe/ping`. La connexion nécessite le Wi-Fi Wokwi-GUEST et une horloge NTP synchronisée pour vérifier le certificat TLS.
+4. Dans un terminal, lancer `cd mobile`, puis `npm install` et `npx expo start --clear`. Ouvrir/recharger l'application sur téléphone.
+5. Attendre **Broker connecté via WSS**, puis appuyer sur **Tester l’échange avec Wokwi**.
+6. Attendu dans Wokwi : `MQTT RX ping: probe-...`, puis `MQTT TX ack`. Attendu sur téléphone : **Échange confirmé : téléphone → ESP32 → téléphone**.
+7. Arrêter Wokwi puis relancer le test : l'application doit afficher une absence de réponse après 10 secondes, même si le broker reste connecté. Redémarrer Wokwi et refaire le test.
+
+Conserver les logs Wokwi et le résultat du téléphone, ou confirmer ces deux observations dans la conversation. Aucun succès n'est affiché sur la seule publication : la réponse doit contenir l'identifiant du test courant.
+
+## Configuration retenue pour le diagnostic
+
+- Broker public : `test.mosquitto.org`.
+- Mobile : `wss://test.mosquitto.org:8081/mqtt`.
+- ESP32 : MQTT TLS sur port `8886`, certificat vérifié avec ISRG Root X1, sans `setInsecure`.
+- Préfixe de test : `smartroom/demo-7e4c918b`.
+- Envoi téléphone : `/probe/ping`, identifiant unique ; retour ESP32 : `/probe/ack`, même identifiant. Messages non retained. Le téléphone ignore les réponses retained et les identifiants d'autres tests.
+- MQTT.js côté mobile, PubSubClient côté firmware. Abonnement QoS 1 ; réponse firmware QoS 0 (limitation PubSubClient). Les topics métier LED/capteurs seront intégrés dans les tâches suivantes.
+
+Le broker public n'offre aucun contrôle d'accès sur ces topics. Le préfixe limite les collisions mais n'est pas un secret ni une authentification. Envoyer seulement des messages de test. Ce service ne remplace pas un déploiement Mosquitto privé avec authentification/ACL pour la suite.
+
+Pour changer de serveur : copier `mobile/.env.example` en `mobile/.env`, adapter l'URL et le préfixe, redémarrer Expo. Adapter aussi `MQTT_HOST`, `MQTT_PORT`, `TOPIC_PREFIX` et l'autorité TLS dans `firmware/src/main.cpp`. Les variables EXPO_PUBLIC sont visibles par les utilisateurs ; ne pas y placer de secret serveur.
+
+## Diagnostic local reproductible
+
+Avec Docker et les dépendances mobile installées :
+
+```bash
+docker compose -f infra/compose.yaml -p smartroom-diagnostic up -d
+node scripts/check-mqtt.cjs
+docker compose -f infra/compose.yaml -p smartroom-diagnostic down
+```
+
+Attendu : `TCP RX ping`, `WS RX ack`, `PASS: WS → TCP → WS`. Les ports du broker de diagnostic sont liés à 127.0.0.1 ; il n'est pas accessible directement depuis le téléphone ni Wokwi en ligne.
+
+Pour tester le broker public depuis le PC :
+
+```bash
+node scripts/check-mqtt.cjs mqtts://test.mosquitto.org:8886 wss://test.mosquitto.org:8081/mqtt
+```
+
+## Résultats obtenus le 6 novembre 2026
+
+- TypeScript : réussi.
+- Export Android : réussi, 623 modules, bundle Hermes 2,2 Mo.
+- Compilation ESP32 : réussie, RAM 46 168 octets, flash 904 105 octets.
+- Mosquitto 2.0.22 local (Docker), échange TCP ↔ WebSocket réel : réussi.
+- Serveur public depuis l'environnement de développement : échec `socket hang up`. Cause non déterminée (réseau ou service distant).
+- Téléphone ↔ Wokwi sur broker public : **à vérifier par l'utilisateur**. Aucune validation de bout en bout revendiquée.
+
+Si Wokwi ne se connecte pas, relever le code `MQTT connect failed`, vérifier l'accès réseau et l'horloge ; si l'application ne se connecte pas, relever le statut affiché. Ne pas désactiver la vérification TLS pour contourner un problème de certificat.
+
+## Sources
+
+- https://test.mosquitto.org/ — ports et limites du serveur public.
+- https://docs.wokwi.com/guides/esp32-wifi — accès Internet Wokwi-GUEST.
+- https://github.com/mqttjs/MQTT.js — client WebSocket React Native.

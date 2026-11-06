@@ -1,21 +1,99 @@
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import mqtt, { MqttClient } from 'mqtt';
+import { mqttUrl, topicPrefix } from './src/config';
 
 export default function App() {
+  const client = useRef<MqttClient | null>(null);
+  const pending = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [status, setStatus] = useState('Connexion…');
+  const [ready, setReady] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState('Aucun test effectué');
+
+  useEffect(() => {
+    const clearPending = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      if (pending.current) setResult('Test interrompu : connexion perdue');
+      pending.current = null;
+      setTesting(false);
+    };
+    const connection = mqtt.connect(mqttUrl, {
+      clientId: `sr-mobile-${Math.random().toString(16).slice(2, 10)}`,
+      clean: true, connectTimeout: 10000, reconnectPeriod: 3000,
+      protocolVersion: 4,
+    });
+    client.current = connection;
+    connection.on('connect', () => {
+      setStatus('Broker connecté · abonnement…');
+      connection.subscribe(`${topicPrefix}/probe/ack`, { qos: 1 }, (error, grants) => {
+        if (error || !grants?.length || grants.some(g => Number(g.qos) === 128)) {
+          setReady(false); setStatus('Abonnement refusé'); return;
+        }
+        setReady(true); setStatus('Broker connecté via WSS');
+      });
+    });
+    connection.on('message', (topic, payload, packet) => {
+      if (topic !== `${topicPrefix}/probe/ack` || packet.retain) return;
+      if (!pending.current || payload.toString() !== pending.current) return;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      pending.current = null;
+      setTesting(false);
+      setResult('Échange confirmé : téléphone → ESP32 → téléphone');
+    });
+    connection.on('error', () => { setStatus('Erreur MQTT · nouvelle tentative…'); });
+    connection.on('close', () => {
+      setReady(false); setStatus('Déconnecté · reconnexion…'); clearPending();
+    });
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+      pending.current = null;
+      connection.removeAllListeners();
+      connection.end(true);
+      client.current = null;
+    };
+  }, []);
+
+  function testExchange() {
+    if (!ready || !client.current?.connected || pending.current) return;
+    const nonce = `probe-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+    pending.current = nonce;
+    setTesting(true);
+    setResult('En attente de la réponse ESP32…');
+    timer.current = setTimeout(() => {
+      pending.current = null; timer.current = null; setTesting(false);
+      setResult('Aucune réponse ESP32 après 10 secondes. Vérifier Wokwi et le topic.');
+    }, 10000);
+    client.current.publish(`${topicPrefix}/probe/ping`, nonce, { qos: 1, retain: false }, error => {
+      if (!error || pending.current !== nonce) return;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null; pending.current = null; setTesting(false);
+      setResult('Échec de publication du message');
+    });
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
       <View style={styles.content}>
         <Text style={styles.eyebrow}>PROJET MOBILE · IOT</Text>
         <Text style={styles.title}>SmartRoom</Text>
-        <Text style={styles.subtitle}>Votre pièce connectée</Text>
+        <Text style={styles.subtitle}>Test de connexion MQTT</Text>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Application initialisée</Text>
-          <Text style={styles.body}>Expo · React Native · TypeScript</Text>
-          <Text style={styles.status}>Broker non configuré · déconnecté</Text>
-          <Text style={styles.body}>Les commandes et les mesures seront disponibles après l’intégration MQTT.</Text>
+          <Text style={styles.cardTitle}>{status}</Text>
+          <Text style={styles.body}>{mqttUrl}</Text>
+          <Text style={styles.body}>Topic : {topicPrefix}</Text>
+          <Pressable accessibilityRole="button" disabled={!ready || testing} onPress={testExchange}
+            style={[styles.button, (!ready || testing) && styles.disabled]}>
+            <Text style={styles.buttonText}>{testing ? 'Test en cours…' : 'Tester l’échange avec Wokwi'}</Text>
+          </Pressable>
+          <Text accessibilityLiveRegion="polite" style={styles.result}>{result}</Text>
         </View>
-        <Text style={styles.footer}>Aucune donnée capteur reçue</Text>
+        <Text style={styles.footer}>Broker connecté ne signifie pas ESP32 joignable. Le test attend sa réponse.</Text>
       </View>
     </SafeAreaView>
   );
@@ -23,13 +101,16 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#102924' },
-  content: { flex: 1, justifyContent: 'center', padding: 28, maxWidth: 600, width: '100%', alignSelf: 'center' },
+  content: { flex: 1, justifyContent: 'center', padding: 24, maxWidth: 600, width: '100%', alignSelf: 'center' },
   eyebrow: { color: '#91c9ac', fontSize: 12, letterSpacing: 2, marginBottom: 18 },
   title: { color: '#ffffff', fontSize: 44, fontWeight: '700' },
-  subtitle: { color: '#c2d8cf', fontSize: 19, marginTop: 8, marginBottom: 32 },
-  card: { backgroundColor: '#1d3b32', borderRadius: 20, padding: 24, gap: 14 },
-  cardTitle: { color: '#ffffff', fontSize: 21, fontWeight: '600' },
-  body: { color: '#c2d8cf', fontSize: 16, lineHeight: 24 },
-  status: { color: '#f5ca83', fontSize: 15 },
-  footer: { color: '#91aa9f', fontSize: 14, marginTop: 24 },
+  subtitle: { color: '#c2d8cf', fontSize: 19, marginTop: 8, marginBottom: 28 },
+  card: { backgroundColor: '#1d3b32', borderRadius: 20, padding: 20, gap: 14 },
+  cardTitle: { color: '#ffffff', fontSize: 20, fontWeight: '600' },
+  body: { color: '#c2d8cf', fontSize: 14, lineHeight: 22 },
+  button: { backgroundColor: '#a5e4bf', padding: 16, borderRadius: 12 },
+  disabled: { opacity: 0.4 },
+  buttonText: { color: '#102924', fontWeight: '700', textAlign: 'center' },
+  result: { color: '#f5ca83', fontSize: 16, lineHeight: 24 },
+  footer: { color: '#91aa9f', fontSize: 14, lineHeight: 22, marginTop: 24 },
 });
