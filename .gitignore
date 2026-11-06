@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+.pio/
+.env
+.env.*
+!.env.example
+*.log
+
+.venv/
