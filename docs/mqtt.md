@@ -116,3 +116,7 @@ Cette recette utilise WS sans TLS et sans identifiants sur le réseau de test lo
 Le bouton **Tester l’échange avec Wokwi** attend toujours un vrai ESP32 ; Wokwi en ligne n’accède pas directement à cette IP privée. Un test broker seul réussi ne valide pas la chaîne Wokwi.
 
 Arrêt : `docker compose -f infra/compose.yaml -p smartroom-diagnostic down`.
+
+## Décision de poursuite
+
+Le 6 novembre 2026, l’utilisateur choisit de poursuivre l’application avec EMQX. La tâche 03 est clôturée avec cette adaptation explicite. L’installation d’un Mosquitto privé, la migration et les essais de déploiement sont reportés dans la tâche Notion « Mise en production — Installer Mosquitto et migrer depuis EMQX » : https://app.notion.com/p/410d8ec18af4810cae4de28d1aa6fc49 . Les réserves historiques de statut ci-dessus sont remplacées par cette décision ; le trajet public Mosquitto n’est toujours pas attesté.
