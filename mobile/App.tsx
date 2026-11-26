@@ -1,8 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import mqtt, { MqttClient } from 'mqtt';
-import { mqttUrl, topicPrefix } from './src/config';
+import { mqttUrl, topicPrefix, roomId, deviceId } from './src/config';
+import { History } from './src/History';
+import { mqttOptions } from './src/mqttOptions';
 
 export default function App() {
   const client = useRef<MqttClient | null>(null);
@@ -20,10 +22,23 @@ export default function App() {
 
   const [led, setLed] = useState<boolean | null>(null);
   const [ledRetained, setLedRetained] = useState(false);
+  const [smallLed, setSmallLed] = useState<boolean | null>(null);
+  const [smallRetained, setSmallRetained] = useState(false);
+  const [lampMessages, setLampMessages] = useState<Record<string, string>>({});
+  const lampPending = useRef<Record<string, { desired: boolean; timer: ReturnType<typeof setTimeout> }>>({});
+  const lampTopics = { large: 'led', small: 'lamp/small' } as const;
+
   const [reading, setReading] = useState<{ temperature: number; humidity: number; receivedAt: number } | null>(null);
+  const connectionEpoch = useRef(0);
+  const [presence, setPresence] = useState<{ motion: boolean; receivedAt: number; epoch: number } | null>(null);
+  const [light, setLight] = useState<{ lux: number | null; valid: boolean; receivedAt: number; epoch: number } | null>(null);
   const [now, setNow] = useState(Date.now());
   const [diagnostics, setDiagnostics] = useState(false);
-  const stale = !!reading && (!ready || now - reading.receivedAt > 20000);
+  const [session, setSession] = useState(0);
+  const [readingInSession, setReadingInSession] = useState(false);
+  const stale = !!reading && (!ready || !readingInSession || now - reading.receivedAt > 20000);
+  const presenceStale = !!presence && (!ready || presence.epoch !== connectionEpoch.current || now - presence.receivedAt > 20000);
+  const lightStale = !!light && (!ready || light.epoch !== connectionEpoch.current || now - light.receivedAt > 20000);
 
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 2000);
@@ -31,8 +46,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let previous = AppState.currentState;
+    const subscription = AppState.addEventListener('change', next => {
+      if (previous !== 'active' && next === 'active') {
+        setNow(Date.now());
+        setReady(false);
+        setReadingInSession(false);
+        setSession(value => value + 1);
+      }
+      previous = next;
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setReady(false);
+    setReadingInSession(false);
+    setStatus('Connexion…');
     const clearPending = () => {
       if (localTimer.current) clearTimeout(localTimer.current);
+      localTimer.current = null;
       if (localPending.current) setLocalResult('Test broker interrompu : connexion perdue');
       localPending.current = null;
       if (timer.current) clearTimeout(timer.current);
@@ -40,30 +74,64 @@ export default function App() {
       if (pending.current) setResult('Test interrompu : connexion perdue');
       pending.current = null;
       setTesting(false);
+      for (const [lamp, request] of Object.entries(lampPending.current)) {
+        clearTimeout(request.timer);
+        setLampMessages(previous => ({ ...previous, [lamp]: 'Commande interrompue : connexion perdue' }));
+      }
+      lampPending.current = {};
     };
-    const connection = mqtt.connect(mqttUrl, {
-      clientId: `sr-mobile-${Math.random().toString(16).slice(2, 10)}`,
-      clean: true, connectTimeout: 10000, reconnectPeriod: 3000,
-      protocolVersion: 4,
-    });
+    const connection = mqtt.connect(mqttUrl, mqttOptions(`sr-mobile-${Math.random().toString(16).slice(2, 10)}`));
     client.current = connection;
     connection.on('connect', () => {
+      connectionEpoch.current++;
+      setReady(false);
+      setReadingInSession(false);
       setLastError('');
       setStatus('Broker connecté · abonnement…');
-      const topics = [`${topicPrefix}/probe/ack`, localTopic.current, `${topicPrefix}/led/state`, `${topicPrefix}/sensors/room`];
+      const topics = [`${topicPrefix}/probe/ack`, localTopic.current, `${topicPrefix}/led/state`, `${topicPrefix}/lamp/small/state`, `${topicPrefix}/sensors/room`, `${topicPrefix}/sensors/presence`, `${topicPrefix}/sensors/light`];
       connection.subscribe(topics, { qos: 1 }, (error, grants) => {
+        if (!active || !connection.connected) return;
         if (error || grants?.length !== topics.length || grants.some(g => Number(g.qos) === 128)) {
-          setReady(false); setStatus('Abonnement refusé'); return;
+          setReady(false);
+          setStatus('Abonnement MQTT impossible');
+          setLastError(error?.message || 'Les topics n’ont pas tous été acceptés par le broker');
+          return;
         }
         setReady(true); setStatus(mqttUrl.startsWith('wss:') ? 'Broker connecté via WSS' : 'Broker local connecté via WS');
       });
     });
     connection.on('message', (topic, payload, packet) => {
-      if (topic === `${topicPrefix}/led/state`) {
+      if (topic === `${topicPrefix}/sensors/presence` || topic === `${topicPrefix}/sensors/light`) {
+        if (packet.retain) return;
+        try {
+          const value = JSON.parse(payload.toString());
+          if (!value || value.version !== 1 || value.room !== roomId || value.device !== deviceId ||
+              !Number.isInteger(value.uptimeMs) || value.uptimeMs < 0 || value.uptimeMs > 0xffffffff) return;
+          const receivedAt = Date.now();
+          if (topic.endsWith('/presence') && typeof value.motion === 'boolean') {
+            setPresence({ motion: value.motion, receivedAt, epoch: connectionEpoch.current });
+            setNow(receivedAt);
+          } else if (topic.endsWith('/light') && typeof value.valid === 'boolean' &&
+              (value.valid ? typeof value.lux === 'number' && Number.isFinite(value.lux) && value.lux >= 0.1 && value.lux <= 100000 : value.lux === null)) {
+            setLight({ lux: value.lux, valid: value.valid, receivedAt, epoch: connectionEpoch.current });
+            setNow(receivedAt);
+          }
+        } catch { /* Ignorer les nouvelles télémétries malformées. */ }
+        return;
+      }
+      if (topic === `${topicPrefix}/led/state` || topic === `${topicPrefix}/lamp/small/state`) {
+        const lamp = topic === `${topicPrefix}/led/state` ? 'large' : 'small';
         try {
           const value = JSON.parse(payload.toString());
           if (value && typeof value.on === 'boolean') {
-            setLed(value.on); setLedRetained(packet.retain);
+            if (lamp === 'large') { setLed(value.on); setLedRetained(packet.retain); }
+            else { setSmallLed(value.on); setSmallRetained(packet.retain); }
+            const request = lampPending.current[lamp];
+            if (request && !packet.retain && request.desired === value.on) {
+              clearTimeout(request.timer);
+              delete lampPending.current[lamp];
+              setLampMessages(previous => ({ ...previous, [lamp]: 'État souhaité reçu de l’objet' }));
+            }
           }
         } catch { /* Ignorer les messages invalides. */ }
         return;
@@ -77,6 +145,7 @@ export default function App() {
               value.humidity >= 0 && value.humidity <= 100) {
             const receivedAt = Date.now();
             setNow(receivedAt);
+            setReadingInSession(true);
             setReading({ temperature: value.temperature, humidity: value.humidity, receivedAt });
           }
         } catch { /* Une mesure invalide ne remplace pas la dernière lecture. */ }
@@ -101,20 +170,38 @@ export default function App() {
       setLastError(error.message || 'Erreur réseau MQTT sans détail');
       setStatus('Erreur MQTT · nouvelle tentative…');
     });
-    connection.on('offline', () => { setReady(false); });
+    connection.on('reconnect', () => {
+      setReady(false); setReadingInSession(false); setStatus('Reconnexion au broker…');
+    });
+    connection.on('offline', () => { setReady(false); setReadingInSession(false); });
     connection.on('close', () => {
       setReady(false); setStatus('Déconnecté · reconnexion…'); clearPending();
     });
     return () => {
-      if (timer.current) clearTimeout(timer.current);
-      if (localTimer.current) clearTimeout(localTimer.current);
-      localPending.current = null;
-      pending.current = null;
+      active = false;
+      clearPending();
       connection.removeAllListeners();
       connection.end(true);
       client.current = null;
     };
-  }, []);
+  }, [session]);
+
+  function setLamp(lamp: 'large' | 'small', desired: boolean) {
+    if (!ready || !client.current?.connected || lampPending.current[lamp]) return;
+    setLampMessages(previous => ({ ...previous, [lamp]: 'En attente de confirmation…' }));
+    const request = { desired, timer: setTimeout(() => {
+      delete lampPending.current[lamp];
+      setLampMessages(previous => ({ ...previous, [lamp]: 'Aucune confirmation après 10 secondes. Vérifiez Wokwi.' }));
+    }, 10000) };
+    lampPending.current[lamp] = request;
+    client.current.publish(`${topicPrefix}/${lampTopics[lamp]}/set`, JSON.stringify({ on: desired }),
+      { qos: 1, retain: false }, error => {
+        if (!error || lampPending.current[lamp] !== request) return;
+        clearTimeout(request.timer);
+        delete lampPending.current[lamp];
+        setLampMessages(previous => ({ ...previous, [lamp]: 'Échec de l’envoi de la commande' }));
+      });
+  }
 
   function testLocal() {
     if (!ready || !client.current?.connected || localPending.current) return;
@@ -159,21 +246,31 @@ export default function App() {
           <View style={[styles.dot, { backgroundColor: ready ? '#a5e4bf' : '#f5ca83' }]} />
           <View style={styles.flex}>
             <Text style={styles.cardTitle}>{ready ? 'Broker connecté' : status}</Text>
-            <Text style={styles.caption}>{ready ? 'Liaison MQTT établie' : 'Connexion au service en cours'}</Text>
+            <Text style={styles.caption}>{ready ? reading && !stale ? 'Mesures reçues de Wokwi' : 'En attente de mesures de Wokwi' : 'Connexion au service en cours'}</Text>
           </View>
         </View>
         {!!lastError && <Text selectable style={styles.warning}>Connexion : {lastError}</Text>}
 
-        <View style={styles.card}>
+        {([
+          { id: 'large' as const, name: 'GRANDE LAMPE', value: led, retained: ledRetained },
+          { id: 'small' as const, name: 'PETITE LAMPE', value: smallLed, retained: smallRetained },
+        ]).map(lamp => <View style={styles.card} key={lamp.id}>
           <View style={styles.row}>
-            <Text style={styles.label}>ÉCLAIRAGE</Text>
+            <Text style={styles.label}>{lamp.name}</Text>
             <Text style={styles.symbol}>◉</Text>
           </View>
-          <Text style={styles.ledValue}>{led === null ? 'En attente' : led ? 'Allumée' : 'Éteinte'}</Text>
-          <Text style={styles.caption}>{led === null ? 'Aucun état reçu de l’objet' : !ready ? 'Dernier état connu · broker déconnecté' : ledRetained ? 'Dernier état mémorisé par le broker' : 'Dernier état publié par l’objet'}</Text>
-          <View style={styles.separator} />
-          <Text style={styles.body}>État reçu de la LED de votre pièce.</Text>
-        </View>
+          <Text style={styles.ledValue}>{lamp.value === null ? 'En attente' : lamp.value ? 'Allumée' : 'Éteinte'}</Text>
+          <Text style={styles.caption}>{lamp.value === null ? 'Aucun état reçu de l’objet' : !ready ? 'Dernier état connu · broker déconnecté' : lamp.retained ? 'Dernier état mémorisé par le broker' : 'Dernier état publié par l’objet'}</Text>
+          <View style={styles.row}>
+            {[true, false].map(on => <Pressable key={String(on)} accessibilityRole="button"
+              accessibilityLabel={`${on ? 'Allumer' : 'Éteindre'} la ${lamp.id === 'large' ? 'grande' : 'petite'} lampe`}
+              disabled={!ready || !!lampPending.current[lamp.id]} onPress={() => setLamp(lamp.id, on)}
+              style={[styles.lampButton, (!ready || !!lampPending.current[lamp.id]) && styles.disabled]}>
+              <Text style={styles.buttonText}>{on ? 'Allumer' : 'Éteindre'}</Text>
+            </Pressable>)}
+          </View>
+          {!!lampMessages[lamp.id] && <Text accessibilityLiveRegion="polite" style={styles.body}>{lampMessages[lamp.id]}</Text>}
+        </View>)}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Ambiance</Text>
@@ -191,8 +288,29 @@ export default function App() {
             <Text style={styles.caption}>Humidité relative</Text>
           </View>
         </View>
+        <View accessibilityLiveRegion="polite" style={[styles.alert, reading && !stale && reading.temperature > 28 && styles.alertHot]}>
+          <Text style={styles.cardTitle}>Alerte température</Text>
+          <Text style={styles.body}>{!reading ? 'En attente de mesure' : stale ? 'État inconnu : mesure ancienne' : reading.temperature > 28 ? 'Température supérieure à 28 °C' : 'Température normale'}</Text>
+        </View>
+        <View style={styles.metrics}>
+          <View style={[styles.metric, lightStale && styles.stale]}>
+            <Text style={styles.label}>LUMINOSITÉ</Text>
+            <Text style={styles.metricValue}>{light?.valid && light.lux !== null ? light.lux.toFixed(0) : '—'}<Text style={styles.unit}> lux</Text></Text>
+            <Text style={styles.caption}>{!light ? 'En attente du capteur' : lightStale ? 'Donnée ancienne' : !light.valid ? 'Lecture du capteur invalide' : 'Luminosité estimée · LDR'}</Text>
+            {light && <Text style={styles.caption}>Reçu à {new Date(light.receivedAt).toLocaleTimeString('fr-FR')}</Text>}
+          </View>
+          <View style={[styles.metric, presenceStale && styles.stale]}>
+            <Text style={styles.label}>PRÉSENCE · PIR</Text>
+            <Text style={styles.cardTitle}>{!presence || presenceStale ? 'Inconnue' : presence.motion ? 'Mouvement détecté' : 'Aucun mouvement'}</Text>
+            <Text style={styles.caption}>{!presence ? 'En attente du capteur' : presenceStale ? 'Donnée ancienne' : 'Occupation non déterminée'}</Text>
+            {presence && <Text style={styles.caption}>Reçu à {new Date(presence.receivedAt).toLocaleTimeString('fr-FR')}</Text>}
+          </View>
+        </View>
+        <Text style={styles.caption}>Le PIR détecte un mouvement. Une absence de mouvement ne confirme pas que la pièce est vide.</Text>
         <Text style={styles.footer}>{reading ? `Dernière réception à ${new Date(reading.receivedAt).toLocaleTimeString('fr-FR')}` : 'Les valeurs apparaîtront dès la première mesure reçue.'}</Text>
         {stale && <Text style={styles.warning}>Aucune mesure récente. Vérifiez que la simulation fonctionne.</Text>}
+
+        <History />
 
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: diagnostics }} onPress={() => setDiagnostics(!diagnostics)} style={styles.diagnosticToggle}>
           <Text style={styles.link}>{diagnostics ? 'Masquer le diagnostic' : 'Diagnostic de connexion'}</Text>
@@ -201,6 +319,9 @@ export default function App() {
           <Text style={styles.cardTitle}>Connexion et tests</Text>
           <Text selectable style={styles.caption}>{mqttUrl}</Text>
           <Text selectable style={styles.caption}>Topic : {topicPrefix}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setSession(value => value + 1)} style={styles.button}>
+            <Text style={styles.buttonText}>Relancer la connexion MQTT</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" disabled={!ready} onPress={testLocal} style={[styles.button, !ready && styles.disabled]}>
             <Text style={styles.buttonText}>Tester le broker seul</Text>
           </Pressable>
@@ -242,11 +363,14 @@ const styles = StyleSheet.create({
   metricValue: { color: '#f6faf5', fontSize: 32, fontWeight: '600', fontVariant: ['tabular-nums'] },
   unit: { color: '#b7d2c2', fontSize: 18, fontWeight: '400' },
   stale: { borderWidth: 1, borderColor: '#a28755' },
+  alert: { backgroundColor: '#1b382f', borderRadius: 16, padding: 16, gap: 6 },
+  alertHot: { borderWidth: 1, borderColor: '#f5ca83', backgroundColor: '#493a29' },
   footer: { color: '#b3c8bb', fontSize: 12, lineHeight: 18 },
   warning: { color: '#f5ca83', fontSize: 13, lineHeight: 20 },
   diagnosticToggle: { paddingVertical: 14, minHeight: 48 },
   link: { color: '#a5e4bf', fontSize: 14, textDecorationLine: 'underline' },
   button: { backgroundColor: '#a5e4bf', padding: 16, borderRadius: 12, minHeight: 48, justifyContent: 'center' },
+  lampButton: { backgroundColor: '#a5e4bf', padding: 14, borderRadius: 12, minHeight: 48, width: '48%', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   buttonText: { color: '#102924', fontWeight: '700', textAlign: 'center', fontSize: 14 },
 });

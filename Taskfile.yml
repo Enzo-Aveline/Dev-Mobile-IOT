@@ -1,0 +1,131 @@
+version: '3'
+
+vars:
+  COMPOSE: docker compose --env-file infra/.env -f compose.yaml
+
+tasks:
+  default:
+    desc: Lance tous les services locaux
+    cmds:
+      - task: up
+
+  setup:
+    desc: Prépare les secrets locaux et détecte l'adresse du PC
+    cmds:
+      - bash scripts/dev.sh setup
+
+  up:
+    desc: Construit et démarre InfluxDB, API, collecteur, Expo et Mosquitto
+    cmds:
+      - task: setup
+      - '{{.COMPOSE}} up -d --build --wait --wait-timeout 180'
+      - bash scripts/dev.sh info
+      - task: qr
+
+  down:
+    desc: Arrête les services en conservant les données
+    cmds:
+      - '{{.COMPOSE}} down'
+
+  restart:
+    desc: Redémarre les services et prend en compte la configuration actuelle
+    cmds:
+      - task: down
+      - task: up
+
+  status:
+    desc: Affiche l'état des conteneurs et leurs adresses
+    cmds:
+      - '{{.COMPOSE}} ps'
+      - bash scripts/dev.sh info
+
+  logs:
+    desc: Suit les journaux de tous les services (Ctrl+C pour quitter)
+    cmds:
+      - '{{.COMPOSE}} logs -f --tail=50'
+
+  qr:
+    desc: Affiche le dernier QR code Expo
+    cmds:
+      - bash scripts/dev.sh qr
+
+  expo:login:
+    desc: Connecte Expo au même compte que sur le téléphone (session conservée)
+    interactive: true
+    cmds:
+      - '{{.COMPOSE}} exec mobile npx expo login --no-browser'
+
+  expo:whoami:
+    desc: Affiche le compte Expo connecté dans Docker
+    cmds:
+      - '{{.COMPOSE}} exec -T mobile npx expo whoami'
+
+  api:stop:
+    desc: Coupe uniquement l'API pour la recette
+    cmds:
+      - '{{.COMPOSE}} stop api'
+
+  api:start:
+    desc: Relance l'API après une coupure
+    cmds:
+      - '{{.COMPOSE}} up -d --wait api'
+
+  collector:stop:
+    desc: Coupe uniquement la collecte MQTT pour la recette
+    cmds:
+      - '{{.COMPOSE}} stop collector'
+
+  collector:start:
+    desc: Relance la collecte MQTT après une coupure
+    cmds:
+      - '{{.COMPOSE}} up -d --wait collector'
+
+  arduino:build:
+    desc: Compile le premier test de la carte UNO R4 WiFi
+    cmds:
+      - arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi --build-path .arduino-build/uno-r4-first-test hardware/uno-r4-first-test
+
+  arduino:upload:
+    desc: Envoie le test de clignotement sur l'UNO R4 WiFi branchée en USB
+    preconditions:
+      - sh: test -r "${ARDUINO_PORT:-/dev/ttyACM0}" && test -w "${ARDUINO_PORT:-/dev/ttyACM0}"
+        msg: "Port USB inaccessible : vérifier la connexion et les permissions (voir hardware/uno-r4-first-test/README.md)."
+    cmds:
+      - task: arduino:build
+      - arduino-cli upload --verify --fqbn arduino:renesas_uno:unor4wifi --port "${ARDUINO_PORT:-/dev/ttyACM0}" --input-dir .arduino-build/uno-r4-first-test
+
+  arduino:monitor:
+    desc: Affiche les messages USB de l'Arduino (115200 bauds)
+    interactive: true
+    cmds:
+      - arduino-cli monitor --port "${ARDUINO_PORT:-/dev/ttyACM0}" --config baudrate=115200
+
+  arduino:smartroom:setup:
+    desc: Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée
+    cmds:
+      - arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2'
+      - 'test -f hardware/uno-r4-smartroom/config.local.h || install -m 600 hardware/uno-r4-smartroom/config.example.h hardware/uno-r4-smartroom/config.local.h'
+
+  arduino:smartroom:build:
+    desc: Compile SmartRoom pour l'UNO R4 WiFi physique
+    cmds:
+      - arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi --build-path .arduino-build/uno-r4-smartroom hardware/uno-r4-smartroom
+
+  arduino:smartroom:upload:
+    desc: Compile et envoie SmartRoom sur l'UNO R4 WiFi branchée en USB
+    preconditions:
+      - sh: test -f hardware/uno-r4-smartroom/config.local.h
+        msg: "Exécuter task arduino:smartroom:setup puis remplir config.local.h (Wi-Fi et capteurs identifiés)."
+      - sh: test -r "${ARDUINO_PORT:-/dev/ttyACM0}" && test -w "${ARDUINO_PORT:-/dev/ttyACM0}"
+        msg: "Port USB inaccessible : vérifier le branchement et les permissions."
+    cmds:
+      - task: arduino:smartroom:build
+      - arduino-cli upload --verify --fqbn arduino:renesas_uno:unor4wifi --port "${ARDUINO_PORT:-/dev/ttyACM0}" --input-dir .arduino-build/uno-r4-smartroom
+
+  test:
+    desc: Vérifie API, collecteur et TypeScript dans Docker
+    cmds:
+      - task: setup
+      - '{{.COMPOSE}} run --rm --build --no-deps api npm test'
+      - '{{.COMPOSE}} run --rm --build --no-deps collector npm test'
+      - '{{.COMPOSE}} run --rm --build --no-deps mobile npm run typecheck'

@@ -4,7 +4,7 @@ Spécification Notion : https://app.notion.com/p/410d8ec18af481c3b9c3c2d5784200a
 
 ## Périmètre
 
-Une pièce, deux lampes (grande/petite), température/humidité, détection de présence et mesure de luminosité, consigne chauffage simulée. Les tâches 02–08 restent les preuves du socle historique ; l’extension est planifiée, pas encore implémentée.
+Une pièce, deux lampes (grande/petite), température/humidité, détection de présence et mesure de luminosité, consigne chauffage simulée. Les tâches 02–08 restent les preuves du socle historique. Le circuit et la télémétrie brute de la tâche 15 sont désormais [implémentés, à valider dans Wokwi](capteurs-15.md) ; le moteur autonome, l'occupation temporisée et les réglages restent à réaliser.
 
 | Occupation | Luminosité | Heure Europe/Paris | Grande | Petite | Chauffage |
 | --- | --- | --- | --- | --- | --- |

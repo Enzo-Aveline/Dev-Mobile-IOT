@@ -1,0 +1,98 @@
+name: smartroom-data
+
+include:
+  - infra/influx-compose.yaml
+  - infra/compose.yaml
+
+x-influx-env: &influx-env
+  INFLUX_URL: http://influxdb:8086
+  INFLUX_TOKEN: ${INFLUX_TOKEN:?Run task setup}
+  INFLUX_ORG: ${INFLUX_ORG:-smartroom}
+  INFLUX_BUCKET: ${INFLUX_BUCKET:-smartroom}
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/node.Dockerfile
+      args:
+        APP_DIR: api
+    command: ["node", "server.js"]
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: *influx-env
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+    ports:
+      - '${SMARTROOM_LAN_IP:?Run task setup}:3001:3001'
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 12
+
+  collector:
+    build:
+      context: .
+      dockerfile: infra/node.Dockerfile
+      args:
+        APP_DIR: collector
+    command: ["node", "index.js"]
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: *influx-env
+      MQTT_URL: ${MQTT_URL:-wss://broker.emqx.io:8084/mqtt}
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-smartroom/demo-7e4c918b}
+      ROOM_ID: ${ROOM_ID:-room-1}
+      DEVICE_ID: ${DEVICE_ID:-esp32-1}
+      COLLECTOR_HEALTH_PORT: 3002
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 24
+
+  mobile:
+    build:
+      context: .
+      dockerfile: infra/mobile.Dockerfile
+    init: true
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    environment:
+      REACT_NATIVE_PACKAGER_HOSTNAME: ${SMARTROOM_LAN_IP:?Run task setup}
+      EXPO_PUBLIC_API_URL: http://${SMARTROOM_LAN_IP}:3001
+      EXPO_PUBLIC_MQTT_URL: ${MQTT_URL:-wss://broker.emqx.io:8084/mqtt}
+      EXPO_PUBLIC_MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-smartroom/demo-7e4c918b}
+      EXPO_PUBLIC_ROOM_ID: ${ROOM_ID:-room-1}
+      EXPO_PUBLIC_DEVICE_ID: ${DEVICE_ID:-esp32-1}
+    ports:
+      - '${SMARTROOM_LAN_IP}:8081:8081'
+    volumes:
+      - ./mobile:/app
+      - mobile-node-modules:/app/node_modules
+      - expo-session:/home/node/.expo
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 24
+
+volumes:
+  mobile-node-modules:
+  expo-session:

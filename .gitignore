@@ -8,3 +8,5 @@ dist/
 *.log
 
 .venv/
+.arduino-build/
+hardware/uno-r4-smartroom/config.local.h

@@ -5,6 +5,7 @@
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <time.h>
+#include "light_sensor.h"
 
 // Public test broker. Same prefix as mobile/src/config.ts.
 constexpr char MQTT_HOST[] = "broker.emqx.io";
@@ -91,14 +92,76 @@ bool networkReady() {
 }
 
 constexpr uint8_t LED_PIN = 18;
+constexpr uint8_t SMALL_LED_PIN = 19;
 constexpr uint8_t DHT_PIN = 15;
+constexpr uint8_t PIR_PIN = 27;
+constexpr uint8_t LIGHT_PIN = 34; // ADC1 input: usable while Wi-Fi is active.
+constexpr uint8_t HEATING_PIN = 26;
+// This project runs in Wokwi. Validate the calibrated path before real hardware.
+constexpr bool LIGHT_WOKWI_MODEL = true;
 DHT dht(DHT_PIN, DHT22);
 unsigned long lastSample = 0;
 constexpr unsigned long SAMPLE_INTERVAL_MS = 5000;
 String sensorTopic = String(TOPIC_PREFIX) + "/sensors/room";
 String ledSetTopic = String(TOPIC_PREFIX) + "/led/set";
 String ledStateTopic = String(TOPIC_PREFIX) + "/led/state";
+String smallLedSetTopic = String(TOPIC_PREFIX) + "/lamp/small/set";
+String smallLedStateTopic = String(TOPIC_PREFIX) + "/lamp/small/state";
 bool statePending = false;
+bool smallStatePending = false;
+String presenceTopic = String(TOPIC_PREFIX) + "/sensors/presence";
+String lightTopic = String(TOPIC_PREFIX) + "/sensors/light";
+bool motion = false;
+bool presencePending = true;
+unsigned long lastPresencePoll = 0;
+unsigned long lastPresencePublish = 0;
+
+void telemetryMetadata(JsonDocument& doc) {
+  doc["version"] = 1;
+  doc["room"] = "room-1";
+  doc["device"] = "esp32-1";
+  doc["uptimeMs"] = millis();
+}
+
+void publishPresence() {
+  if (!mqtt.connected()) return;
+  JsonDocument doc;
+  telemetryMetadata(doc);
+  doc["motion"] = digitalRead(PIR_PIN) == HIGH;
+  char payload[192];
+  serializeJson(doc, payload, sizeof(payload));
+  presencePending = !mqtt.publish(presenceTopic.c_str(), payload, false);
+  lastPresencePublish = millis();
+  Serial.printf("Presence %s: %s\n", presencePending ? "publish failed" : "published", payload);
+}
+
+void publishLight() {
+  const unsigned int raw = analogRead(LIGHT_PIN);
+  const unsigned int calibratedMillivolts = analogReadMilliVolts(LIGHT_PIN);
+  const float millivolts = LIGHT_WOKWI_MODEL ? raw * 3300.0f / 4095.0f : calibratedMillivolts;
+  const float lux = LIGHT_WOKWI_MODEL ? lightLuxFromAdc(raw) : lightLuxFromMillivolts(calibratedMillivolts);
+  Serial.printf("Light: raw=%u mV=%.1f calibrated_mV=%u lux=%.1f valid=%s\n",
+                raw, millivolts, calibratedMillivolts, lux, isfinite(lux) ? "true" : "false");
+  if (!mqtt.connected()) return;
+  JsonDocument doc;
+  telemetryMetadata(doc);
+  doc["millivolts"] = millivolts;
+  doc["adcRaw"] = raw;
+  doc["calibratedMillivolts"] = calibratedMillivolts;
+  doc["conversion"] = LIGHT_WOKWI_MODEL ? "wokwi-raw-v1" : "esp32-calibrated-v1";
+  doc["valid"] = isfinite(lux);
+  if (isfinite(lux)) doc["lux"] = lux; else doc["lux"] = nullptr;
+  char payload[320];
+  serializeJson(doc, payload, sizeof(payload));
+  const bool sent = mqtt.publish(lightTopic.c_str(), payload, false);
+  Serial.printf("Light %s: %s\n", sent ? "published" : "publish failed", payload);
+}
+
+void publishSmallLedState() {
+  const char* state = digitalRead(SMALL_LED_PIN) == HIGH ? "{\"on\":true}" : "{\"on\":false}";
+  smallStatePending = !mqtt.publish(smallLedStateTopic.c_str(), state, true);
+  Serial.printf("Small lamp state %s: %s\n", smallStatePending ? "publish failed" : "published", state);
+}
 
 void publishLedState() {
   // GPIO lu après application de la commande ; pas de capteur optique.
@@ -116,7 +179,8 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     Serial.println(sent ? "MQTT TX ack" : "MQTT TX ack failed");
     return;
   }
-  if (String(topic) != ledSetTopic) return;
+  bool small = String(topic) == smallLedSetTopic;
+  if (!small && String(topic) != ledSetTopic) return;
   if (length == 0 || length > 100) {
     Serial.println("LED command rejected: invalid size"); return;
   }
@@ -126,13 +190,21 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     Serial.println("LED command rejected: expected JSON boolean on"); return;
   }
   bool on = command["on"].as<bool>();
-  digitalWrite(LED_PIN, on ? HIGH : LOW);
+  digitalWrite(small ? SMALL_LED_PIN : LED_PIN, on ? HIGH : LOW);
   Serial.printf("LED command applied: %s\n", on ? "ON" : "OFF");
-  publishLedState();
+  if (small) publishSmallLedState(); else publishLedState();
 }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(PIR_PIN, INPUT_PULLDOWN);
+  pinMode(LIGHT_PIN, INPUT);
+  analogReadResolution(12);
+  analogSetPinAttenuation(LIGHT_PIN, ADC_11db);
+  pinMode(HEATING_PIN, OUTPUT);
+  digitalWrite(HEATING_PIN, LOW);
+  pinMode(SMALL_LED_PIN, OUTPUT);
+  digitalWrite(SMALL_LED_PIN, LOW);
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
   dht.begin();
@@ -145,20 +217,31 @@ void setup() {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(onMessage);
   mqtt.setSocketTimeout(5);
-  mqtt.setBufferSize(256);
+  mqtt.setBufferSize(512);
+  Serial.println("PIR GPIO27, LDR ADC1 GPIO34, heating indicator GPIO26 (OFF; automation pending)");
   Serial.println("WiFi connecting; TLS waits for NTP clock");
 }
 
 void loop() {
+  // Raw motion signal only; occupation and the five-minute delay belong to task 16.
+  const bool currentMotion = digitalRead(PIR_PIN) == HIGH;
+  if (currentMotion != motion) {
+    motion = currentMotion;
+    presencePending = true;
+    Serial.printf("PIR motion=%s\n", motion ? "true" : "false");
+  }
   if (networkReady()) {
     if (!mqtt.connected() && millis() - lastConnect >= 5000) {
       lastConnect = millis();
       String clientId = "sr-esp-" + String((uint32_t)ESP.getEfuseMac(), HEX);
       Serial.printf("MQTT TLS connecting to %s:%u\n", MQTT_HOST, MQTT_PORT);
       if (mqtt.connect(clientId.c_str())) {
-        if (mqtt.subscribe(pingTopic.c_str(), 1) && mqtt.subscribe(ledSetTopic.c_str(), 1)) {
+        if (mqtt.subscribe(pingTopic.c_str(), 1) && mqtt.subscribe(ledSetTopic.c_str(), 1) && mqtt.subscribe(smallLedSetTopic.c_str(), 1)) {
           Serial.printf("MQTT connected; subscribe %s and %s\n", pingTopic.c_str(), ledSetTopic.c_str());
           publishLedState();
+          publishSmallLedState();
+          publishPresence();
+          publishLight();
         } else {
           Serial.println("MQTT subscribe failed");
           mqtt.disconnect();
@@ -167,10 +250,17 @@ void loop() {
     }
     mqtt.loop();
     if (mqtt.connected() && statePending) publishLedState();
+    if (mqtt.connected() && smallStatePending) publishSmallLedState();
+    if (mqtt.connected() && millis() - lastPresencePoll >= 100) {
+      lastPresencePoll = millis();
+      if (presencePending || millis() - lastPresencePublish >= SAMPLE_INTERVAL_MS) publishPresence();
+    }
   }
   delay(1);
   if (millis() - lastSample < SAMPLE_INTERVAL_MS) return;
   lastSample = millis();
+  // A DHT failure must not prevent the independent light measurement.
+  publishLight();
   float temperature = dht.readTemperature();
   float humidity = dht.readHumidity();
   if (!isfinite(temperature) || !isfinite(humidity) ||

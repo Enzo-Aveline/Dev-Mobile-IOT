@@ -3,20 +3,241 @@
   "author": "SmartRoom",
   "editor": "wokwi",
   "parts": [
-    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
-    { "type": "wokwi-led", "id": "led", "top": -40, "left": 220, "attrs": { "color": "green" } },
-    { "type": "wokwi-resistor", "id": "r1", "top": 40, "left": 180, "attrs": { "value": "220" } },
-    { "type": "wokwi-dht22", "id": "dht", "top": 150, "left": 220, "attrs": { "temperature": "22.5", "humidity": "48" } }
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": -40,
+      "left": 220,
+      "attrs": {
+        "color": "green",
+        "label": "Grande lampe"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 40,
+      "left": 180,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": 150,
+      "left": 220,
+      "attrs": {
+        "temperature": "22.5",
+        "humidity": "48"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "smallLed",
+      "top": -40,
+      "left": 320,
+      "attrs": {
+        "color": "yellow",
+        "label": "Petite lampe"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 40,
+      "left": 300,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "pir",
+      "top": -50,
+      "left": -230,
+      "attrs": {
+        "delayTime": "5",
+        "inhibitTime": "1.2"
+      }
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "ldr",
+      "top": 190,
+      "left": -230,
+      "attrs": {
+        "lux": "500",
+        "rl10": "50",
+        "gamma": "0.7"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "heatingLed",
+      "top": -40,
+      "left": 460,
+      "attrs": {
+        "color": "red",
+        "label": "Chauffage simule"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 40,
+      "left": 440,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "pirLabel",
+      "top": -95,
+      "left": -260,
+      "attrs": {
+        "text": "Mouvement : PIR (GPIO27)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lightLabel",
+      "top": 150,
+      "left": -260,
+      "attrs": {
+        "text": "Luminosite : LDR (GPIO34)"
+      }
+    }
   ],
   "connections": [
-    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
-    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
-    [ "esp:D18", "r1:1", "green", [] ],
-    [ "r1:2", "led:A", "green", [] ],
-    [ "led:C", "esp:GND.1", "black", [] ],
-    [ "dht:VCC", "esp:3V3", "red", [] ],
-    [ "dht:SDA", "esp:D15", "blue", [] ],
-    [ "dht:GND", "esp:GND.2", "black", [] ]
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "esp:D18",
+      "r1:1",
+      "green",
+      []
+    ],
+    [
+      "r1:2",
+      "led:A",
+      "green",
+      []
+    ],
+    [
+      "led:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "dht:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "dht:SDA",
+      "esp:D15",
+      "blue",
+      []
+    ],
+    [
+      "dht:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D19",
+      "r2:1",
+      "yellow",
+      []
+    ],
+    [
+      "r2:2",
+      "smallLed:A",
+      "yellow",
+      []
+    ],
+    [
+      "smallLed:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pir:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pir:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pir:OUT",
+      "esp:D27",
+      "orange",
+      []
+    ],
+    [
+      "ldr:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "ldr:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "ldr:AO",
+      "esp:D34",
+      "purple",
+      []
+    ],
+    [
+      "esp:D26",
+      "r3:1",
+      "red",
+      []
+    ],
+    [
+      "r3:2",
+      "heatingLed:A",
+      "red",
+      []
+    ],
+    [
+      "heatingLed:C",
+      "esp:GND.1",
+      "black",
+      []
+    ]
   ],
   "dependencies": {}
 }

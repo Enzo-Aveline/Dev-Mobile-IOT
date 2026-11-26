@@ -1,8 +1,8 @@
 # SmartRoom
 
-Évolution planifiée : [présence, luminosité, deux lampes et chauffage](docs/automation-spec.md). Le code actuel reste celui du socle validé ; voir cette spécification pour le nouveau périmètre.
+Application mobile, ESP32 simulé ou Arduino UNO R4 WiFi physique, et historique MQTT/InfluxDB. La version physique utilise DHT11, PIR et la matrice intégrée pour les trois indicateurs **G** (grande lampe), **P** (petite lampe) et **C** (chauffage) : voir [le branchement et les commandes Arduino](hardware/uno-r4-smartroom/README.md). Le circuit simulé inclut PIR, LDR, deux lampes et un voyant de chauffage : voir [les nouveaux capteurs](docs/capteurs-15.md). Le moteur automatique et les réglages restent à réaliser : [spécification](docs/automation-spec.md).
 
-Projet pédagogique React Native / ESP32 simulé.
+Projet pédagogique React Native / IoT.
 
 Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 
@@ -10,9 +10,39 @@ Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 
 - `mobile/` : application Expo et TypeScript.
 - `firmware/` : firmware Arduino ESP32, circuit et configuration Wokwi.
+- `hardware/uno-r4-smartroom/` : adaptation pour l'UNO R4 WiFi physique, réseau et capteurs configurables.
+- `api/` et `collector/` : historique HTTP et collecte MQTT vers InfluxDB.
+- `compose.yaml`, `infra/` et `Taskfile.yml` : services locaux dans Docker.
 - `docs/validation.md` : preuves et vérifications restantes.
 
-## Application
+## Tout démarrer avec Docker
+
+Prérequis : Docker Desktop démarré (ou Docker Engine avec Compose 2.20+), Bash et [Task](https://taskfile.dev/docs/installation). Task est déjà installé sur le poste actuel. Depuis la racine :
+
+```bash
+task up
+```
+
+Cette commande prépare `infra/.env` sans écraser les identifiants existants, détecte l'adresse IPv4 du PC, construit les images et démarre InfluxDB, l'API, le collecteur MQTT, Expo et le broker Mosquitto de diagnostic. Le QR code Expo et les adresses s'affichent à la fin. Les dépendances Node sont installées dans Docker ; pas besoin de lancer `npm start` dans un autre terminal.
+
+Installer Expo Go compatible sur le téléphone, le connecter au même réseau que le PC et scanner le QR code. Wokwi reste à démarrer dans le navigateur ; le broker public EMQX reste utilisé pour la liaison téléphone ↔ ESP32. Mosquitto local sert aux diagnostics et ne remplace pas EMQX dans cette configuration.
+
+Sur iPhone, connecter aussi Expo dans Docker au même compte qu'Expo Go avec `task expo:login` (une seule fois ; la session est conservée après redémarrage).
+
+```bash
+task status          # État et adresses
+task logs            # Journaux (Ctrl+C quitte l'affichage)
+task qr              # Retrouver le QR code Expo
+task down            # Tout arrêter, conserver l'historique
+task restart         # Reprendre après un changement de réseau/configuration
+task test            # Tests API/collecteur et TypeScript dans Docker
+```
+
+L'interface InfluxDB reste sur `http://127.0.0.1:8086` ; ses identifiants sont dans `infra/.env`. Les volumes existants `smartroom-data_influx-data` et `smartroom-data_influx-config` sont réutilisés. Sur un nouvel ordinateur, les secrets et les volumes sont créés au premier lancement.
+
+Pour choisir une interface réseau : `SMARTROOM_LAN_IP=192.168.1.10 task up`. Expo reçoit automatiquement la bonne adresse de l'API par son environnement Docker. Une application déjà ouverte doit être rechargée après un changement d'adresse. Détails : [services Docker et commandes](docs/docker.md).
+
+## Application sans Docker (alternative)
 
 Prérequis : Node.js 22 LTS et npm. Installer Expo Go compatible avec le SDK indiqué dans `mobile/package.json` sur le téléphone.
 
@@ -24,7 +54,7 @@ npm start
 
 Scanner le QR code avec Expo Go, téléphone et ordinateur sur le même réseau. Si le réseau bloque la connexion, essayer `npx expo start --tunnel` (installation du tunnel proposée par Expo). Si Expo Go ne prend pas en charge le SDK installé, utiliser un development build compatible.
 
-Attendu : écran SmartRoom avec état de connexion MQTT et bouton de test. Les mesures ne sont pas encore intégrées. Le nouvel écran MQTT de la tâche 03 permet un test d’échange avec Wokwi.
+Attendu : écran SmartRoom avec les deux lampes, température/humidité, alerte et historique. Le diagnostic permet un test d'échange avec Wokwi. En mode manuel, l'API et le collecteur doivent être lancés séparément pour l'historique.
 
 Vérifications :
 
@@ -33,7 +63,25 @@ npm run typecheck
 npx expo export --platform android
 ```
 
+## Collecte des données
+
+Pour installer InfluxDB et lancer le collecteur MQTT, suivre [la procédure de collecte](docs/influxdb.md).
+
+## API et historique mobile
+
+Voir [la procédure API](docs/api.md) pour démarrer le serveur et afficher l’historique sur téléphone.
+
+## Recette complète
+
+Suivre [la recette de la tâche 13](docs/recette-13.md) et relever les preuves des scénarios.
+
+## Sécurité et oral
+
+La tâche 14 est préparée dans le [dossier de sécurité](docs/dossier-securite.md) et le [plan oral en sept chapitres](docs/preparation-oral.md). La démonstration finale reste à compléter après l'extension présence/automatisation et sa recette.
+
 ## Firmware et simulation
+
+Pour l'Arduino UNO R4 WiFi physique, suivre [l'adaptation SmartRoom et sa configuration](hardware/uno-r4-smartroom/README.md) : `task arduino:smartroom:setup`, puis configuration du Wi-Fi et des capteurs, `task arduino:smartroom:upload`. Le [premier test USB](hardware/uno-r4-first-test/README.md) reste disponible séparément. La simulation ESP32 ci-dessous est conservée.
 
 Prérequis : Python 3, PlatformIO Core, VS Code avec extension Wokwi et licence Wokwi valide pour la simulation locale.
 
@@ -47,9 +95,9 @@ pio run
 
 Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED initialement éteinte, commandable par MQTT, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
 
-Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32, copier `firmware/src/main.cpp` dans `sketch.ino`, remplacer `diagram.json` par le fichier fourni et ajouter **DHT sensor library** et **Adafruit Unified Sensor** et **PubSubClient** via Library Manager. Démarrer la simulation.
+Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32 et remplir les quatre fichiers indiqués dans [la procédure des capteurs](docs/capteurs-15.md) : `sketch.ino`, `light_sensor.h`, `diagram.json` et `libraries.txt`. Démarrer la simulation.
 
-Câblage : LED GPIO18 avec résistance 220 Ω ; DHT22 DATA GPIO15, alimentation 3,3 V et masse commune.
+Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque LED avec 220 Ω) ; DHT22 DATA GPIO15, PIR OUT GPIO27, LDR AO GPIO34 ; alimentation 3,3 V et masse commune. Le voyant chauffage reste éteint avant la tâche 16.
 
 Le firmware pilote la LED par MQTT et conserve le test de connexion. Voir [le test LED](docs/led.md) et [la recette MQTT](docs/mqtt.md).
 

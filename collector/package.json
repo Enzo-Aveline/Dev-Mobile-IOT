@@ -1,0 +1,16 @@
+{
+  "name": "collector",
+  "version": "1.0.0",
+  "description": "SmartRoom MQTT to InfluxDB collector",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@influxdata/influxdb-client": "^1.35.0",
+    "mqtt": "^5.16.1"
+  },
+  "private": true
+}

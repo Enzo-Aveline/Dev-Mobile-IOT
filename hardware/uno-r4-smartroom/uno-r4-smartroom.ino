@@ -1,0 +1,370 @@
+#include <Arduino.h>
+#include <Arduino_LED_Matrix.h>
+#include <ArduinoJson.h>
+#include <DHT.h>
+#include <PubSubClient.h>
+#include <WiFiS3.h>
+#include <WiFiSSLClient.h>
+#include <cmath>
+
+#if __has_include("config.local.h")
+#include "config.local.h"
+#else
+#include "config.example.h"
+#endif
+
+static_assert(SMARTROOM_DHT_TYPE == 0 || SMARTROOM_DHT_TYPE == 11 || SMARTROOM_DHT_TYPE == 22,
+              "Choisir 0 (inconnu), 11 (DHT11) ou 22 (DHT22)");
+static_assert(SMARTROOM_MQTT_PORT == 8883, "Ce programme utilise MQTT avec TLS sur 8883");
+#if SMARTROOM_HAS_PIR && SMARTROOM_HAS_LDR
+static_assert(SMARTROOM_PIR_PIN != SMARTROOM_LDR_PIN, "Le PIR et la LDR doivent utiliser des broches distinctes");
+#endif
+
+WiFiSSLClient transport;
+PubSubClient mqtt(transport);
+ArduinoLEDMatrix matrix;
+bool matrixReady = false;
+bool largeOn = false;
+bool smallOn = false;
+bool heatingOn = false;
+#if SMARTROOM_DHT_TYPE != 0
+DHT dht(SMARTROOM_DHT_PIN, SMARTROOM_DHT_TYPE);
+#endif
+
+const String prefix = SMARTROOM_TOPIC_PREFIX;
+const String pingTopic = prefix + "/probe/ping";
+const String ackTopic = prefix + "/probe/ack";
+const String sensorTopic = prefix + "/sensors/room";
+const String presenceTopic = prefix + "/sensors/presence";
+const String lightTopic = prefix + "/sensors/light";
+const String largeSetTopic = prefix + "/led/set";
+const String largeStateTopic = prefix + "/led/state";
+const String smallSetTopic = prefix + "/lamp/small/set";
+const String smallStateTopic = prefix + "/lamp/small/state";
+const String heatingSetTopic = prefix + "/heating/set";
+const String heatingStateTopic = prefix + "/heating/state";
+String clientId;
+
+constexpr unsigned long SAMPLE_MS = 5000;
+unsigned long lastSample = 0;
+unsigned long lastWifiAttempt = 0;
+unsigned long lastMqttAttempt = 0;
+unsigned long lastStatusLog = 0;
+unsigned long lastPresencePoll = 0;
+unsigned long lastPresencePublish = 0;
+bool wifiAttempted = false;
+bool mqttAttempted = false;
+bool wifiWasConnected = false;
+bool mqttWasConnected = false;
+bool motion = false;
+bool pirReady = false;
+bool presencePending = true;
+bool largeStatePending = true;
+bool smallStatePending = true;
+bool heatingStatePending = true;
+
+void renderIndicators() {
+  if (!matrixReady) return;
+  // Trois caractères indépendants : G (grande), P (petite), C (chauffage).
+  // Colonnes 0-2, 4-6, 8-10 ; une colonne vide sépare chaque indicateur.
+  static const uint8_t glyphs[3][5] = {
+    {0b111, 0b100, 0b101, 0b101, 0b111},
+    {0b111, 0b101, 0b111, 0b100, 0b100},
+    {0b111, 0b100, 0b100, 0b100, 0b111}
+  };
+  const bool enabled[3] = {largeOn, smallOn, heatingOn};
+  uint8_t frame[8][12] = {};
+  for (uint8_t indicator = 0; indicator < 3; ++indicator) {
+    if (!enabled[indicator]) continue;
+    for (uint8_t row = 0; row < 5; ++row) {
+      for (uint8_t col = 0; col < 3; ++col) {
+        frame[row + 1][indicator * 4 + col] = (glyphs[indicator][row] >> (2 - col)) & 1;
+      }
+    }
+  }
+  matrix.renderBitmap(frame, 8, 12);
+  Serial.print("MATRIX G=");
+  Serial.print(largeOn ? 1 : 0);
+  Serial.print(" P=");
+  Serial.print(smallOn ? 1 : 0);
+  Serial.print(" C=");
+  Serial.println(heatingOn ? 1 : 0);
+}
+
+bool publishJson(const String& topic, const JsonDocument& doc, bool retained = false) {
+  if (!mqtt.connected()) return false;
+  char payload[384];
+  if (measureJson(doc) >= sizeof(payload)) {
+    Serial.println("JSON trop long ; publication abandonnee");
+    return false;
+  }
+  serializeJson(doc, payload, sizeof(payload));
+  const bool sent = mqtt.publish(topic.c_str(), payload, retained);
+  Serial.print(sent ? "TX " : "TX failed ");
+  Serial.print(topic);
+  Serial.print(" ");
+  Serial.println(payload);
+  return sent;
+}
+
+void metadata(JsonDocument& doc) {
+  doc["version"] = 1;
+  doc["room"] = SMARTROOM_ROOM_ID;
+  doc["device"] = SMARTROOM_DEVICE_ID;
+  doc["uptimeMs"] = static_cast<uint32_t>(millis());
+}
+
+void publishLamp(bool small) {
+  if (!matrixReady) return;
+  JsonDocument doc;
+  // État appliqué au tampon de la matrice ; pas de retour optique.
+  doc["on"] = small ? smallOn : largeOn;
+  const bool sent = publishJson(small ? smallStateTopic : largeStateTopic, doc, true);
+  if (small) smallStatePending = !sent; else largeStatePending = !sent;
+}
+
+void publishHeating() {
+  if (!matrixReady) return;
+  JsonDocument doc;
+  doc["on"] = heatingOn;
+  heatingStatePending = !publishJson(heatingStateTopic, doc, true);
+}
+
+void onMessage(char* topic, byte* payload, unsigned int length) {
+  if (length == 0 || length > 100) return;
+  const String incoming(topic);
+  if (incoming == pingTopic) {
+    mqtt.publish(ackTopic.c_str(), payload, length, false);
+    return;
+  }
+  const bool small = incoming == smallSetTopic;
+  const bool heating = incoming == heatingSetTopic;
+  if (!small && !heating && incoming != largeSetTopic) return;
+  if (!matrixReady) {
+    Serial.println("Commande rejetee : matrice LED indisponible");
+    return;
+  }
+  JsonDocument command;
+  if (deserializeJson(command, payload, length) || !command.is<JsonObject>() ||
+      !command["on"].is<bool>()) {
+    Serial.println("Commande rejetee : champ on booleen attendu");
+    return;
+  }
+  const bool on = command["on"].as<bool>();
+  if (heating) heatingOn = on;
+  else if (small) smallOn = on;
+  else largeOn = on;
+  renderIndicators();
+  if (heating) publishHeating(); else publishLamp(small);
+}
+
+void pollPresence() {
+#if SMARTROOM_HAS_PIR
+  // Le PIR doit se stabiliser. Pas d'absence/mouvement inventé pendant ce délai.
+  if (!pirReady) {
+    if (millis() < SMARTROOM_PIR_WARMUP_MS) return;
+    pirReady = true;
+  }
+  if (millis() - lastPresencePoll < 100) return;
+  lastPresencePoll = millis();
+#if SMARTROOM_PIR_ANALOG_INPUT
+  const unsigned int raw = analogRead(SMARTROOM_PIR_PIN);
+  // Niveau 3,3 V correctement reconnu sur l'ADC 5 V de l'UNO R4.
+  // Une tension intermédiaire ne produit pas de nouvel état de présence.
+  if (raw > SMARTROOM_PIR_LOW_RAW && raw < SMARTROOM_PIR_HIGH_RAW) return;
+  const bool currentMotion = raw >= SMARTROOM_PIR_HIGH_RAW;
+#else
+  const bool currentMotion = digitalRead(SMARTROOM_PIR_PIN) == HIGH;
+#endif
+  if (currentMotion != motion) {
+    motion = currentMotion;
+    presencePending = true;
+    Serial.print("PIR motion=");
+    Serial.println(motion ? "true" : "false");
+  }
+  if (mqtt.connected() && (presencePending || millis() - lastPresencePublish >= SAMPLE_MS)) {
+    JsonDocument doc;
+    metadata(doc);
+    doc["motion"] = motion;
+    presencePending = !publishJson(presenceTopic, doc);
+    lastPresencePublish = millis();
+  }
+#endif
+}
+
+void sampleSensors() {
+#if SMARTROOM_DHT_TYPE != 0
+  const float temperature = dht.readTemperature();
+  const float humidity = dht.readHumidity();
+  if (std::isfinite(temperature) && std::isfinite(humidity) &&
+      temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100) {
+    Serial.print("DHT temperature=");
+    Serial.print(temperature, 1);
+    Serial.print(" C humidity=");
+    Serial.println(humidity, 1);
+    JsonDocument doc;
+    doc["temperature"] = temperature;
+    doc["humidity"] = humidity;
+    publishJson(sensorTopic, doc);
+  } else {
+    Serial.println("DHT invalide : verifier modele, alimentation, DATA et resistance de rappel");
+  }
+#endif
+#if SMARTROOM_HAS_LDR
+  const unsigned int raw = analogRead(SMARTROOM_LDR_PIN);
+  // Même alimentation pour le pont diviseur et la référence ADC 5 V.
+  // Ce calcul physique n'utilise pas la calibration ESP32 de la simulation.
+  float lux = NAN;
+  if (raw > 0 && raw < 4095) {
+    const float resistance = SMARTROOM_LDR_FIXED_OHMS * raw / (4095.0f - raw);
+    lux = std::pow(SMARTROOM_LDR_RL10_OHMS * std::pow(10.0f, SMARTROOM_LDR_GAMMA) /
+                   resistance, 1.0f / SMARTROOM_LDR_GAMMA);
+  }
+  const bool valid = std::isfinite(lux) && lux >= 0.1f && lux <= 100000;
+  JsonDocument doc;
+  metadata(doc);
+  doc["adcRaw"] = raw;
+  doc["conversion"] = "uno-r4-divider-v1";
+  doc["valid"] = valid;
+  if (valid) doc["lux"] = lux; else doc["lux"] = nullptr;
+  publishJson(lightTopic, doc);
+#endif
+}
+
+bool networkReady() {
+  const unsigned long now = millis();
+  if (SMARTROOM_WIFI_SSID[0] == '\0') {
+    if (now - lastStatusLog >= SAMPLE_MS) {
+      lastStatusLog = now;
+      Serial.println("WiFi non configure : remplir config.local.h puis televerser a nouveau");
+    }
+    return false;
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiWasConnected) {
+      Serial.println("WiFi perdu ; reconnexion automatique");
+      mqtt.disconnect();
+      transport.stop();
+      mqttWasConnected = false;
+    }
+    wifiWasConnected = false;
+    if (!wifiAttempted || now - lastWifiAttempt >= 15000) {
+      wifiAttempted = true;
+      lastWifiAttempt = now;
+      Serial.println("Connexion WiFi en cours");
+      WiFi.disconnect();
+      if (SMARTROOM_WIFI_PASSWORD[0] == '\0') WiFi.begin(SMARTROOM_WIFI_SSID);
+      else WiFi.begin(SMARTROOM_WIFI_SSID, SMARTROOM_WIFI_PASSWORD);
+    }
+    return false;
+  }
+  if (!wifiWasConnected) {
+    wifiWasConnected = true;
+    mqttAttempted = false;
+    Serial.print("WiFi connecte ; IP=");
+    Serial.println(WiFi.localIP());
+  }
+  return true;
+}
+
+void maintainMqtt() {
+  if (mqtt.connected()) {
+    mqtt.loop();
+    return;
+  }
+  if (mqttWasConnected) {
+    Serial.println("MQTT perdu ; reconnexion automatique");
+    mqttWasConnected = false;
+  }
+  if (mqttAttempted && millis() - lastMqttAttempt < 5000) return;
+  mqttAttempted = true;
+  lastMqttAttempt = millis();
+  Serial.print("MQTT TLS connecting to ");
+  Serial.print(SMARTROOM_MQTT_HOST);
+  Serial.print(':');
+  Serial.println(SMARTROOM_MQTT_PORT);
+  if (!mqtt.connect(clientId.c_str())) {
+    Serial.print("MQTT connect failed: ");
+    Serial.println(mqtt.state());
+    Serial.println("Verifier Internet, port 8883 et firmware/certificats WiFiS3");
+    return;
+  }
+  const bool subscribed = mqtt.subscribe(pingTopic.c_str(), 1) &&
+                          mqtt.subscribe(largeSetTopic.c_str(), 1) &&
+                          mqtt.subscribe(smallSetTopic.c_str(), 1) &&
+                          mqtt.subscribe(heatingSetTopic.c_str(), 1);
+  if (!subscribed) {
+    Serial.println("MQTT subscribe failed");
+    mqtt.disconnect();
+    return;
+  }
+  mqttWasConnected = true;
+  Serial.println("MQTT connecte ; abonnements retablis");
+  publishLamp(false);
+  publishLamp(true);
+  publishHeating();
+  presencePending = true;
+  sampleSensors();
+  lastSample = millis();
+}
+
+void setup() {
+  Serial.begin(115200);
+  // Fonctionne également sans moniteur série connecté.
+  matrixReady = matrix.begin();
+  if (!matrixReady) Serial.println("Initialisation de la matrice LED impossible");
+  renderIndicators();
+#if SMARTROOM_DHT_TYPE != 0
+  dht.begin();
+#endif
+#if SMARTROOM_HAS_PIR
+  // Un module PIR numérique pilote activement sa sortie. Pas de pull-up.
+  pinMode(SMARTROOM_PIR_PIN, INPUT);
+#endif
+#if SMARTROOM_HAS_LDR || (SMARTROOM_HAS_PIR && SMARTROOM_PIR_ANALOG_INPUT)
+  analogReference(AR_DEFAULT);
+  analogReadResolution(12);
+#endif
+#if SMARTROOM_HAS_LDR
+  pinMode(SMARTROOM_LDR_PIN, INPUT);
+#endif
+  Serial.println("SmartRoom UNO R4 WiFi : firmware pret");
+  Serial.println("Matrice LED : G=grande lampe, P=petite lampe, C=chauffage ; OFF au demarrage");
+  Serial.print("Modele DHT (0=inconnu/desactive) : ");
+  Serial.println(SMARTROOM_DHT_TYPE);
+  Serial.print("PIR active : ");
+  Serial.println(SMARTROOM_HAS_PIR ? "oui ; stabilisation 60 s" : "non");
+  if (WiFi.status() == WL_NO_MODULE) {
+    Serial.println("Module WiFiS3 non detecte ; verifier la carte et le firmware de connectivite");
+  }
+  Serial.print("WiFi firmware : ");
+  Serial.println(WiFi.firmwareVersion());
+  WiFi.setTimeout(1000);
+  byte mac[6] = {};
+  WiFi.macAddress(mac);
+  char id[32];
+  snprintf(id, sizeof(id), "sr-r4-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  clientId = id;
+  // WiFiSSLClient utilise les autorités de confiance du firmware de la carte.
+  // Aucune désactivation de la validation TLS ni connexion MQTT en clair.
+  mqtt.setServer(SMARTROOM_MQTT_HOST, SMARTROOM_MQTT_PORT);
+  mqtt.setCallback(onMessage);
+  mqtt.setKeepAlive(15);
+  mqtt.setSocketTimeout(5);
+  if (!mqtt.setBufferSize(512)) Serial.println("Allocation du tampon MQTT impossible");
+}
+
+void loop() {
+  pollPresence();
+  if (networkReady()) maintainMqtt();
+  if (mqtt.connected()) {
+    if (largeStatePending) publishLamp(false);
+    if (smallStatePending) publishLamp(true);
+    if (heatingStatePending) publishHeating();
+  }
+  if (millis() - lastSample >= SAMPLE_MS) {
+    lastSample = millis();
+    sampleSensors();
+  }
+  delay(1);
+}

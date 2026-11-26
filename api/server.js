@@ -1,0 +1,68 @@
+'use strict';
+const http = require('node:http');
+const { InfluxDB } = require('@influxdata/influxdb-client');
+
+const series = {
+  temperature: { measurement: 'room_sensors', field: 'temperature' },
+  humidity: { measurement: 'room_sensors', field: 'humidity' },
+  large: { measurement: 'lamp_state', field: 'on', lamp: 'large' },
+  small: { measurement: 'lamp_state', field: 'on', lamp: 'small' },
+  lux: { measurement: 'room_light', field: 'lux' },
+  light_valid: { measurement: 'room_light', field: 'valid' },
+  motion: { measurement: 'room_presence', field: 'motion' },
+};
+const MAX_RANGE = 30 * 24 * 60 * 60 * 1000;
+function parseQuery(params, now = Date.now()) {
+  const metric = params.get('metric') || 'temperature';
+  if (!Object.hasOwn(series, metric)) throw new Error('metric must be temperature, humidity, large, small, lux, light_valid or motion');
+  const room = params.get('room') || 'room-1';
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(room)) throw new Error('invalid room');
+  const date = (name, fallback) => {
+    const value = params.get(name);
+    if (!value) return fallback;
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)) throw new Error(`${name} must be an ISO UTC timestamp`);
+    const result = Date.parse(value);
+    if (!Number.isFinite(result)) throw new Error(`invalid ${name}`);
+    return result;
+  };
+  const end = date('end', now), start = date('start', end - 24 * 60 * 60 * 1000);
+  if (start >= end || end - start > MAX_RANGE || end > now + 60000) throw new Error('invalid date range (maximum 30 days)');
+  return { metric, room, start: new Date(start).toISOString(), end: new Date(end).toISOString() };
+}
+function createServer({ query, bucket = 'smartroom', now = () => Date.now() }) {
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(bucket)) throw new Error('invalid bucket');
+  return http.createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    const send = (status, body) => { res.writeHead(status); res.end(JSON.stringify(body)); };
+    if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/health') return send(200, { status: 'ok' });
+    if (!['/api/v1/history', '/api/v1/state'].includes(url.pathname)) return send(404, { error: 'Not found' });
+    let p;
+    try { p = parseQuery(url.searchParams, now()); } catch (error) { return send(400, { error: error.message }); }
+    const def = series[p.metric];
+    const lamp = def.lamp ? ` and r.lamp == "${def.lamp}"` : '';
+    const flux = `from(bucket: "${bucket}") |> range(start: time(v: "${p.start}"), stop: time(v: "${p.end}")) |> filter(fn: (r) => r._measurement == "${def.measurement}" and r._field == "${def.field}" and r.room == "${p.room}"${lamp}) |> group() |> sort(columns: ["_time"], desc: true) |> limit(n: 5001)`;
+    try {
+      const rows = await query(flux);
+      const truncated = rows.length > 5000;
+      const points = rows.slice(0, 5000).map(r => ({ time: r._time, value: r._value, device: r.device ?? null }));
+      if (url.pathname.endsWith('/state')) {
+        const latest = points[0] ?? null;
+        // Lamp states change on command, so their age cannot establish device connectivity.
+        const ageMs = latest ? Math.max(0, now() - Date.parse(latest.time)) : null;
+        return send(200, { metric: p.metric, room: p.room, latest, ageMs, freshness: !latest ? 'unknown' : def.lamp ? 'unverified' : ageMs <= 20000 ? 'recent' : 'stale' });
+      }
+      return send(200, { metric: p.metric, room: p.room, start: p.start, end: p.end, truncated, points: points.reverse() });
+    } catch (error) { console.error('Influx query failed:', error.message); return send(503, { error: 'History unavailable' }); }
+  });
+}
+if (require.main === module) {
+  const { INFLUX_TOKEN, INFLUX_URL = 'http://127.0.0.1:8086', INFLUX_ORG = 'smartroom', INFLUX_BUCKET = 'smartroom', API_HOST = '127.0.0.1', API_PORT = '3001' } = process.env;
+  if (!INFLUX_TOKEN) { console.error('INFLUX_TOKEN is required'); process.exit(1); }
+  const client = new InfluxDB({ url: INFLUX_URL, token: INFLUX_TOKEN }).getQueryApi(INFLUX_ORG);
+  const server = createServer({ bucket: INFLUX_BUCKET, query: flux => client.collectRows(flux) });
+  server.listen(Number(API_PORT), API_HOST, () => console.log(`SmartRoom API listening on ${API_HOST}:${API_PORT}`));
+}
+module.exports = { createServer, parseQuery };

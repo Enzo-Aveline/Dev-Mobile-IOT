@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/.env
+**/.env.*
+**/.expo
+**/dist
+**/.pio
+.venv
+.arduino-build
+hardware/uno-r4-smartroom/config.local.h
+**/*.log
+**/__pycache__

@@ -130,3 +130,21 @@ Le critère « souscription et publication via WebSocket sur téléphone » a d�
 Si les mesures série apparaissent mais qu’aucune ligne `MQTT TLS connecting` n’apparaît, le démarrage est bloqué avant MQTT : Wi-Fi ou horloge NTP. Le firmware affiche désormais la phase exacte, démarre NTP après obtention de l’IP et relance Wi-Fi/NTP après 30 secondes d’attente. TLS reste vérifié.
 
 Séquence attendue : `WiFi connected; IP=...`, `NTP synchronization started`, `Clock synchronized; TLS ready`, puis `MQTT connected` et `Sensors published`. Si `Waiting for WiFi` ou `waiting for NTP reply` persiste, arrêter la simulation, recharger la page Wokwi et relancer. La passerelle publique peut être temporairement indisponible ; ces diagnostics n’affirment pas la cause réseau et ne constituent pas une validation du correctif dans Wokwi.
+
+## Reconnexion mobile — correction du 26 novembre 2026
+
+Le message « Abonnement refusé » pouvait provenir d'un faux diagnostic après une reconnexion au broker : MQTT.js réabonnait automatiquement les topics, puis le gestionnaire `connect` les demandait une seconde fois. Les abonnements déjà connus étaient ignorés et le callback renvoyait `[]`, interprété par l'application comme un refus.
+
+La configuration `mobile/src/mqttOptions.ts` désactive cette réinscription automatique (`resubscribe: false`) : chaque `connect` déclenche l'abonnement explicite, validé avec un nouveau SUBACK. Le collecteur suit la même politique. Les refus réels restent des erreurs. Les tentatives après un refus de connexion sont activées, et le keepalive mobile est de 15 secondes.
+
+Le retour au premier plan de l'application recrée une session ; les anciennes mesures restent périmées jusqu'à réception d'une mesure de cette session. Un bouton « Relancer la connexion MQTT » est disponible dans le diagnostic. Un redémarrage de Wokwi seul ne nécessite pas de réabonner le mobile si sa connexion au broker est restée ouverte.
+
+Test de régression isolé, sans modifier les topics des lampes :
+
+```bash
+node scripts/check-mobile-reconnect.cjs mqtt://127.0.0.1:1883
+```
+
+Il publie des mesures depuis deux connexions successives, interrompt ensuite la connexion de l'abonné et vérifie les cinq confirmations d'abonnement et la réception après reprise. Le délai de reconnexion du test est raccourci à 100 ms (application : 3 s). `--legacy` permet de reproduire l'échec avec la configuration précédente. Il faut un broker local accessible ou fournir une URL WSS.
+
+Ces essais avec MQTT.js ne remplacent pas la validation du cycle arrêt/reprise sur le téléphone physique et Wokwi.
