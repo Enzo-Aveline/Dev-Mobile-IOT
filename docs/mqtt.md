@@ -1,3 +1,9 @@
+# Automatisation locale — tâche 16
+
+Les deux firmwares incluent maintenant le moteur de présence/lumière/heure. Voir [règles, réglages persistants, ACK et recette](automatisation-16.md). Les commandes des lampes conservent leurs topics et passent en priorité manuelle cinq minutes. `automation/get`, `automation/mode/set` et `automation/config/set` ajoutent lecture, retour automatique et réglages confirmés. `task automation:status` et `task automation:auto` utilisent ces contrats.
+
+Pour Wokwi, charger **tous les sept fichiers actuels** de [la procédure des capteurs](capteurs-15.md), dont les deux en-têtes du moteur commun et `automation_storage.h`. Les recettes historiques ci-dessous ne listent pas toutes ces dépendances ajoutées depuis.
+
 # Test public actuel — EMQX
 
 Le serveur public Mosquitto n’ayant pas permis la connexion, le diagnostic utilise temporairement **EMQX**. Ce serveur n’est pas Mosquitto : il ne valide pas l’exigence de déploiement Mosquitto. Le broker Docker local reste disponible séparément et la liaison téléphone ↔ Mosquitto local est validée par l’utilisateur.

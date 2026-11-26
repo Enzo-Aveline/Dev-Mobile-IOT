@@ -18,7 +18,7 @@ const client = mqtt.connect(MQTT_URL, {
   // Subscriptions are confirmed explicitly on every connect below.
   resubscribe: false,
 });
-const topics = ['sensors/room', 'sensors/presence', 'sensors/light', 'led/state', 'lamp/small/state'].map(s => `${MQTT_TOPIC_PREFIX}/${s}`);
+const topics = ['sensors/room', 'sensors/presence', 'sensors/light', 'led/state', 'lamp/small/state', 'automation/state', 'heating/state'].map(s => `${MQTT_TOPIC_PREFIX}/${s}`);
 let subscribed = false;
 // Internal Docker readiness probe; no port is published on the host.
 const health = process.env.COLLECTOR_HEALTH_PORT ? http.createServer((req, res) => {
@@ -54,6 +54,7 @@ client.on('message', (topic, payload, packet) => {
   if (event.fields) {
     for (const [field, value] of Object.entries(event.fields)) {
       if (typeof value === 'boolean') point.booleanField(field, value);
+      else if (typeof value === 'string') point.stringField(field, value);
       else point.floatField(field, value);
     }
   } else point.tag('lamp', event.lamp).booleanField('on', event.on);

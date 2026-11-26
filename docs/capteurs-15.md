@@ -4,16 +4,19 @@ Source : [tâche Notion 15](https://app.notion.com/p/410d8ec18af4818b9026faa2074
 
 ## Charger les fichiers dans Wokwi
 
-Arrêter la simulation puis remplacer / créer ces quatre fichiers :
+Arrêter la simulation puis remplacer / créer ces sept fichiers (incluant le moteur de la tâche 16) :
 
 | Fichier Wokwi | Contenu local à copier |
 | --- | --- |
 | `sketch.ino` | `firmware/src/main.cpp` |
 | `light_sensor.h` (nouvel onglet) | `firmware/src/light_sensor.h` |
+| `automation_storage.h` | `firmware/src/automation_storage.h` |
+| `AutomationCore.h` | `shared/SmartRoomAutomation/src/AutomationCore.h` |
+| `AutomationProtocol.h` | `shared/SmartRoomAutomation/src/AutomationProtocol.h` |
 | `diagram.json` | `firmware/diagram.json` |
 | `libraries.txt` | `firmware/libraries.txt` |
 
-Le fichier d'en-tête doit s'appeler exactement `light_sensor.h`. Les bibliothèques ne changent pas. Lancer `task up` pour reconstruire API/collecteur et Expo, puis recharger l'application. Aucun nouvel automatisme ne commande encore les lampes ou le chauffage.
+Le fichier d'en-tête doit s'appeler exactement `light_sensor.h`. Les bibliothèques ne changent pas. Lancer `task up` pour reconstruire API/collecteur et Expo, puis recharger l'application. Le firmware actuel inclut les [automatismes de la tâche 16](automatisation-16.md).
 
 ## Câblage
 
@@ -24,7 +27,7 @@ Le fichier d'en-tête doit s'appeler exactement `light_sensor.h`. Les bibliothè
 | DHT22 | DATA GPIO15 | 3,3 V, GND |
 | PIR | OUT GPIO27 | 3,3 V et GND dans ce circuit simulé ; entrée avec pull-down |
 | Module LDR | AO GPIO34 | 3,3 V et GND ; DO inutilisé ; ADC1 utilisable avec le Wi-Fi |
-| Indicateur de chauffage rouge | GPIO26 → résistance 220 Ω → anode | Cathode à GND ; maintenu éteint jusqu'à la tâche 16 |
+| Indicateur de chauffage rouge | GPIO26 → résistance 220 Ω → anode | Cathode à GND ; demande du thermostat de la tâche 16 |
 
 Les identifiants des deux lampes et leurs GPIO historiques sont conservés. Les nouveaux composants sont séparés dans le schéma et les LED portent des labels. Ce montage est destiné à Wokwi ; le passage sur matériel réel exige de vérifier les tensions, le type de PIR et la calibration du capteur lumineux.
 

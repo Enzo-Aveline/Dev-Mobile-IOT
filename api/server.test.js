@@ -43,3 +43,21 @@ test('extension metrics use separate series and preserve false motion values', a
   assert.equal(presence.latest.value, false);
   assert.equal(presence.freshness, 'recent');
 });
+
+test('automation series expose real values, validity and decision reasons', async t => {
+  const fields = [];
+  const server = createServer({ now: () => Date.parse('2026-11-26T12:00:10Z'), query: async flux => {
+    assert(flux.includes('room_automation'));
+    const field = flux.match(/r\._field == "([a-z_]+)"/)[1]; fields.push(field);
+    return [{ _time: '2026-11-26T12:00:00Z', _value: field === 'mode' ? 'auto' : field === 'setpoint' ? 20 : false }];
+  } });
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const metric of ['heating', 'setpoint', 'mode', 'occupied_valid', 'setpoint_valid', 'lighting_reason', 'heating_reason']) {
+    const response = await fetch(`${base}/api/v1/state?metric=${metric}`);
+    assert.equal(response.status, 200); const data = await response.json();
+    assert.equal(data.freshness, 'recent');
+    assert.equal(data.latest.value, metric === 'mode' ? 'auto' : metric === 'setpoint' ? 20 : false);
+  }
+  assert.equal(fields.length, 7);
+});

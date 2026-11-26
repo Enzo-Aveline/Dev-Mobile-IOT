@@ -25,7 +25,7 @@
 #define SMARTROOM_HAS_PIR 0
 #endif
 // HC-SR501 : sortie 3,3 V, lue en analogique pour éviter le seuil HIGH 5 V
-// des entrées numériques RA4M1. A0 est réservé au PIR, A1 à la LDR.
+// des entrées numériques RA4M1. A0 est réservé au PIR, A5 à la LDR.
 #define SMARTROOM_PIR_PIN A0
 #define SMARTROOM_PIR_ANALOG_INPUT 1
 #define SMARTROOM_PIR_HIGH_RAW 1638  // environ 2 V, ADC 12 bits / référence 5 V
@@ -35,12 +35,12 @@
 // Les trois voyants utilisent la matrice intégrée : G=grande lampe,
 // P=petite lampe, C=chauffage. Aucun câblage de LED externe n'est nécessaire.
 
-// Optionnel : LDR entre 5 V et A1, résistance 10 kΩ entre A1 et GND.
+// Optionnel : LDR entre 5 V et A5, résistance 10 kΩ entre A5 et GND.
 // Les constantes sont celles du modèle Wokwi, à calibrer pour la vraie LDR.
 #ifndef SMARTROOM_HAS_LDR
 #define SMARTROOM_HAS_LDR 0
 #endif
-#define SMARTROOM_LDR_PIN A1
+#define SMARTROOM_LDR_PIN A5
 #define SMARTROOM_LDR_FIXED_OHMS 10000.0f
 #define SMARTROOM_LDR_RL10_OHMS 50000.0f
 #define SMARTROOM_LDR_GAMMA 0.7f

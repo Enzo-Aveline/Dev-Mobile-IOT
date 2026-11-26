@@ -5,6 +5,10 @@
 #include <PubSubClient.h>
 #include <WiFiS3.h>
 #include <WiFiSSLClient.h>
+#include <RTC.h>
+#include <AutomationProtocol.h>
+#include "automation_storage.h"
+#include "ldr_sensor.h"
 #include <cmath>
 
 #if __has_include("config.local.h")
@@ -23,6 +27,7 @@ static_assert(SMARTROOM_PIR_PIN != SMARTROOM_LDR_PIN, "Le PIR et la LDR doivent 
 WiFiSSLClient transport;
 PubSubClient mqtt(transport);
 ArduinoLEDMatrix matrix;
+smartroom::AutomationProtocol automation(SMARTROOM_HAS_LDR, saveAutomationSettings);
 bool matrixReady = false;
 bool largeOn = false;
 bool smallOn = false;
@@ -62,6 +67,48 @@ bool presencePending = true;
 bool largeStatePending = true;
 bool smallStatePending = true;
 bool heatingStatePending = true;
+bool automationPending = true;
+bool rtcSynchronized = false;
+unsigned long lastClockSync = 0;
+bool clockAttempted = false;
+unsigned long lastAutomationPublish = 0;
+unsigned long lastControl = 0;
+
+int currentMinute() {
+  if (!rtcSynchronized) return -1;
+  RTCTime t;
+  if (!RTC.getTime(t)) { rtcSynchronized = false; return -1; }
+  return smartroom::parisMinute(t.getUnixTime());
+}
+
+void syncClock() {
+  const uint32_t now = millis();
+  if (clockAttempted && now - lastClockSync < (rtcSynchronized ? 1800000UL : 30000UL)) return;
+  clockAttempted = true; lastClockSync = now;
+  const unsigned long epoch = WiFi.getTime();
+  if (epoch < 1704067200UL) return;
+  RTCTime t(static_cast<time_t>(epoch));
+  if (RTC.setTime(t)) {
+    rtcSynchronized = true;
+    Serial.println("Horloge UTC synchronisee ; horaires Europe/Paris actifs, RTC autonome hors ligne");
+  }
+}
+
+void applyAutomation(bool force = false) {
+  if (!force && millis() - lastControl < 100) return;
+  lastControl = millis();
+  const smartroom::Decision before = automation.core.output;
+  const smartroom::Decision after = automation.core.evaluate(millis(),currentMinute());
+  const bool displayChanged = largeOn != after.large || smallOn != after.small || heatingOn != after.heating;
+  largeStatePending |= largeOn != after.large;
+  smallStatePending |= smallOn != after.small;
+  heatingStatePending |= heatingOn != after.heating ||
+    std::strcmp(before.heatingReason,after.heatingReason) != 0 ||
+    ((std::isfinite(before.setpoint) || std::isfinite(after.setpoint)) && before.setpoint != after.setpoint);
+  largeOn = after.large; smallOn = after.small; heatingOn = after.heating;
+  if (displayChanged) renderIndicators();
+  automationPending |= !smartroom::sameDecision(before,after);
+}
 
 void renderIndicators() {
   if (!matrixReady) return;
@@ -93,7 +140,7 @@ void renderIndicators() {
 
 bool publishJson(const String& topic, const JsonDocument& doc, bool retained = false) {
   if (!mqtt.connected()) return false;
-  char payload[384];
+  char payload[1400];
   if (measureJson(doc) >= sizeof(payload)) {
     Serial.println("JSON trop long ; publication abandonnee");
     return false;
@@ -126,20 +173,50 @@ void publishLamp(bool small) {
 void publishHeating() {
   if (!matrixReady) return;
   JsonDocument doc;
+  metadata(doc);
   doc["on"] = heatingOn;
+  const auto& s = automation.core.output;
+  if (std::isfinite(s.setpoint)) doc["setpoint"] = s.setpoint; else doc["setpoint"] = nullptr;
+  doc["reason"] = s.heatingReason;
   heatingStatePending = !publishJson(heatingStateTopic, doc, true);
 }
 
+void publishControl() {
+  if (!mqtt.connected()) return;
+  if (largeStatePending) publishLamp(false);
+  if (smallStatePending) publishLamp(true);
+  if (heatingStatePending) publishHeating();
+  if (automationPending || millis() - lastAutomationPublish >= SAMPLE_MS) {
+    JsonDocument d; metadata(d); automation.stateJson(d);
+    automationPending = !publishJson(prefix + "/automation/state",d,false);
+    lastAutomationPublish = millis();
+  }
+  if (automation.configPending) {
+    JsonDocument d; automation.configJson(d); metadata(d);
+    automation.configPending = !publishJson(prefix + "/automation/config/state",d,true);
+  }
+  JsonDocument ack;
+  if (automation.acknowledgment(ack)) {
+    metadata(ack);
+    if (publishJson(prefix + "/automation/ack",ack,false)) automation.acknowledged();
+  }
+}
+
 void onMessage(char* topic, byte* payload, unsigned int length) {
-  if (length == 0 || length > 100) return;
+  if (length == 0 || length > 1024) return;
   const String incoming(topic);
   if (incoming == pingTopic) {
+    if (length > 100) return;
     mqtt.publish(ackTopic.c_str(), payload, length, false);
     return;
+  }
+  if (incoming.startsWith(prefix + "/") && automation.command(incoming.substring(prefix.length()+1).c_str(),payload,length,millis())) {
+    applyAutomation(true); automationPending = true; publishControl(); return;
   }
   const bool small = incoming == smallSetTopic;
   const bool heating = incoming == heatingSetTopic;
   if (!small && !heating && incoming != largeSetTopic) return;
+  if (length > 100) return;
   if (!matrixReady) {
     Serial.println("Commande rejetee : matrice LED indisponible");
     return;
@@ -151,11 +228,11 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
   const bool on = command["on"].as<bool>();
-  if (heating) heatingOn = on;
-  else if (small) smallOn = on;
-  else largeOn = on;
-  renderIndicators();
+  if (heating) automation.core.overrideHeating(on,millis());
+  else automation.core.overrideLamp(small,on,millis());
+  applyAutomation(true);
   if (heating) publishHeating(); else publishLamp(small);
+  automationPending = true; publishControl();
 }
 
 void pollPresence() {
@@ -176,6 +253,7 @@ void pollPresence() {
 #else
   const bool currentMotion = digitalRead(SMARTROOM_PIR_PIN) == HIGH;
 #endif
+  automation.core.sampleMotion(currentMotion,millis());
   if (currentMotion != motion) {
     motion = currentMotion;
     presencePending = true;
@@ -196,6 +274,7 @@ void sampleSensors() {
 #if SMARTROOM_DHT_TYPE != 0
   const float temperature = dht.readTemperature();
   const float humidity = dht.readHumidity();
+  automation.core.sampleTemperature(temperature,millis());
   if (std::isfinite(temperature) && std::isfinite(humidity) &&
       temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100) {
     Serial.print("DHT temperature=");
@@ -214,18 +293,18 @@ void sampleSensors() {
   const unsigned int raw = analogRead(SMARTROOM_LDR_PIN);
   // Même alimentation pour le pont diviseur et la référence ADC 5 V.
   // Ce calcul physique n'utilise pas la calibration ESP32 de la simulation.
-  float lux = NAN;
-  if (raw > 0 && raw < 4095) {
-    const float resistance = SMARTROOM_LDR_FIXED_OHMS * raw / (4095.0f - raw);
-    lux = std::pow(SMARTROOM_LDR_RL10_OHMS * std::pow(10.0f, SMARTROOM_LDR_GAMMA) /
-                   resistance, 1.0f / SMARTROOM_LDR_GAMMA);
-  }
+  const float lux = dividerLux(raw,4095,SMARTROOM_LDR_FIXED_OHMS,
+                              SMARTROOM_LDR_RL10_OHMS,SMARTROOM_LDR_GAMMA);
   const bool valid = std::isfinite(lux) && lux >= 0.1f && lux <= 100000;
+  automation.core.sampleLight(lux,valid,millis());
   JsonDocument doc;
   metadata(doc);
   doc["adcRaw"] = raw;
-  doc["conversion"] = "uno-r4-divider-v1";
+  doc["conversion"] = "uno-r4-divider-v2";
+  doc["estimated"] = true;
   doc["valid"] = valid;
+  Serial.print("LDR raw="); Serial.print(raw);
+  Serial.print(" lux_estimate="); Serial.println(valid ? lux : NAN,1);
   if (valid) doc["lux"] = lux; else doc["lux"] = nullptr;
   publishJson(lightTopic, doc);
 #endif
@@ -264,6 +343,7 @@ bool networkReady() {
     Serial.print("WiFi connecte ; IP=");
     Serial.println(WiFi.localIP());
   }
+  syncClock();
   return true;
 }
 
@@ -292,7 +372,10 @@ void maintainMqtt() {
   const bool subscribed = mqtt.subscribe(pingTopic.c_str(), 1) &&
                           mqtt.subscribe(largeSetTopic.c_str(), 1) &&
                           mqtt.subscribe(smallSetTopic.c_str(), 1) &&
-                          mqtt.subscribe(heatingSetTopic.c_str(), 1);
+                          mqtt.subscribe(heatingSetTopic.c_str(), 1) &&
+                          mqtt.subscribe((prefix + "/automation/config/set").c_str(), 1) &&
+                          mqtt.subscribe((prefix + "/automation/mode/set").c_str(), 1) &&
+                          mqtt.subscribe((prefix + "/automation/get").c_str(), 1);
   if (!subscribed) {
     Serial.println("MQTT subscribe failed");
     mqtt.disconnect();
@@ -305,11 +388,19 @@ void maintainMqtt() {
   publishHeating();
   presencePending = true;
   sampleSensors();
+  applyAutomation(true);
+  automation.configPending = true; automationPending = true;
+  publishControl();
   lastSample = millis();
 }
 
 void setup() {
   Serial.begin(115200);
+  RTC.begin();
+  char saved[504];
+  if (loadAutomationSettings(saved,sizeof(saved)) && automation.load(saved)) {
+    Serial.print("Reglages restaures, revision="); Serial.println(automation.revision);
+  }
   // Fonctionne également sans moniteur série connecté.
   matrixReady = matrix.begin();
   if (!matrixReady) Serial.println("Initialisation de la matrice LED impossible");
@@ -351,20 +442,18 @@ void setup() {
   mqtt.setCallback(onMessage);
   mqtt.setKeepAlive(15);
   mqtt.setSocketTimeout(5);
-  if (!mqtt.setBufferSize(512)) Serial.println("Allocation du tampon MQTT impossible");
+  if (!mqtt.setBufferSize(2048)) Serial.println("Allocation du tampon MQTT impossible");
 }
 
 void loop() {
   pollPresence();
+  applyAutomation();
   if (networkReady()) maintainMqtt();
-  if (mqtt.connected()) {
-    if (largeStatePending) publishLamp(false);
-    if (smallStatePending) publishLamp(true);
-    if (heatingStatePending) publishHeating();
-  }
+  publishControl();
   if (millis() - lastSample >= SAMPLE_MS) {
     lastSample = millis();
     sampleSensors();
+    applyAutomation(true);
   }
   delay(1);
 }

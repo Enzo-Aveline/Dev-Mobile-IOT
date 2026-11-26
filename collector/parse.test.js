@@ -38,3 +38,29 @@ test('rejects invalid extension fields, wrong versions and mismatched source lab
   for (const [sensor, value] of cases) assert.equal(parse(`sensors/${sensor}`, JSON.stringify(value)), null);
   assert.equal(parse('sensors/presence', JSON.stringify({ ...metadata, motion: true }), true), null);
 });
+
+const automation = { ...metadata, configRevision: 2, mode: 'auto', lightingMode: 'auto', heatingMode: 'auto',
+  occupied: true, large: true, small: false, heating: false, setpoint: 20,
+  clockValid: true, localMinute: 720, temperatureValid: true, lightValid: true, lightMode: 'sensor',
+  lightingReason: 'presence_day', heatingReason: 'thermostat' };
+test('records confirmed automation decisions, heater and nullable validity without fake zeros', () => {
+  const event = parse('automation/state', JSON.stringify(automation));
+  assert.equal(event.measurement, 'room_automation');
+  assert.equal(event.fields.heating, false);
+  assert.equal(event.fields.mode, 'auto');
+  assert.equal(event.fields.setpoint, 20);
+  const unknown = parse('automation/state', JSON.stringify({ ...automation, occupied: null, setpoint: null }));
+  assert.equal(unknown.fields.occupied_valid, false);
+  assert.equal(unknown.fields.setpoint_valid, false);
+  assert.equal(Object.hasOwn(unknown.fields, 'occupied'), false);
+  assert.equal(Object.hasOwn(unknown.fields, 'setpoint'), false);
+  assert.deepEqual(parse('heating/state', JSON.stringify({ ...metadata, on: false, setpoint: null, reason: 'presence_unknown' })),
+    { measurement: 'heating_state', fields: { on: false, setpoint_valid: false } });
+});
+test('rejects malformed or retained automation states', () => {
+  for (const patch of [{ mode: 'unknown' }, { configRevision: -1 }, { heating: 1 }, { setpoint: 99 },
+    { localMinute: 1440 }, { occupied: 'false' }, { lightingReason: 'arbitrary' }]) {
+    assert.equal(parse('automation/state', JSON.stringify({ ...automation, ...patch })), null);
+  }
+  assert.equal(parse('automation/state', JSON.stringify(automation), true), null);
+});

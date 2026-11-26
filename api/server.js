@@ -10,11 +10,21 @@ const series = {
   lux: { measurement: 'room_light', field: 'lux' },
   light_valid: { measurement: 'room_light', field: 'valid' },
   motion: { measurement: 'room_presence', field: 'motion' },
+  heating: { measurement: 'room_automation', field: 'heating' },
+  setpoint: { measurement: 'room_automation', field: 'setpoint' },
+  setpoint_valid: { measurement: 'room_automation', field: 'setpoint_valid' },
+  occupied: { measurement: 'room_automation', field: 'occupied' },
+  occupied_valid: { measurement: 'room_automation', field: 'occupied_valid' },
+  mode: { measurement: 'room_automation', field: 'mode' },
+  lighting_reason: { measurement: 'room_automation', field: 'lighting_reason' },
+  heating_reason: { measurement: 'room_automation', field: 'heating_reason' },
+  clock_valid: { measurement: 'room_automation', field: 'clock_valid' },
+  config_revision: { measurement: 'room_automation', field: 'config_revision' },
 };
 const MAX_RANGE = 30 * 24 * 60 * 60 * 1000;
 function parseQuery(params, now = Date.now()) {
   const metric = params.get('metric') || 'temperature';
-  if (!Object.hasOwn(series, metric)) throw new Error('metric must be temperature, humidity, large, small, lux, light_valid or motion');
+  if (!Object.hasOwn(series, metric)) throw new Error(`metric must be one of: ${Object.keys(series).join(', ')}`);
   const room = params.get('room') || 'room-1';
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(room)) throw new Error('invalid room');
   const date = (name, fallback) => {

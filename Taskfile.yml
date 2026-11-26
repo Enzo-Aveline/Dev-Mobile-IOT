@@ -109,7 +109,22 @@ tasks:
   arduino:smartroom:build:
     desc: Compile SmartRoom pour l'UNO R4 WiFi physique
     cmds:
-      - arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi --build-path .arduino-build/uno-r4-smartroom hardware/uno-r4-smartroom
+      - arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi --library shared/SmartRoomAutomation --build-path .arduino-build/uno-r4-smartroom hardware/uno-r4-smartroom
+
+  automation:test:
+    desc: Vérifie les règles locales et les contrats de réglages sans attendre les temporisations réelles
+    cmds:
+      - bash scripts/test-automation.sh
+
+  automation:status:
+    desc: Lire les décisions et réglages confirmés par la carte
+    cmds:
+      - '{{.COMPOSE}} exec -T collector node automation-cli.js status'
+
+  automation:auto:
+    desc: Annuler les commandes manuelles et revenir en automatique
+    cmds:
+      - '{{.COMPOSE}} exec -T collector node automation-cli.js auto'
 
   arduino:smartroom:upload:
     desc: Compile et envoie SmartRoom sur l'UNO R4 WiFi branchée en USB

@@ -33,7 +33,7 @@ Les variables facultatives `MQTT_URL`, `MQTT_TOPIC_PREFIX`, `ROOM_ID`, `DEVICE_I
 - `lamp_state` : champ booléen `on`, tag `lamp=large` ou `lamp=small`.
 - Tags `room` et `device` configurés sur le collecteur. Horodatage : réception par le collecteur, pas instant de mesure de l'objet.
 - Les messages MQTT invalides et les snapshots retained reçus à l'abonnement sont ignorés. Le collecteur ne peut donc pas reconstruire les événements perdus pendant une coupure ; la reconnexion reprend avec les nouveaux messages. Les écritures InfluxDB bénéficient de tentatives temporaires en mémoire, sans garantie de persistance en cas d'arrêt ou de panne prolongée.
-- La tâche 15 ajoute `room_presence.motion` (mouvement brut) et `room_light.lux` / `valid`, selon [le contrat des capteurs](capteurs-15.md). Le chauffage, l'occupation confirmée et les événements automatiques restent à raccorder après la tâche 16. La collecte ne pilote pas les automatismes.
+- La tâche 15 ajoute `room_presence.motion` (mouvement brut) et `room_light.lux` / `valid`, selon [le contrat des capteurs](capteurs-15.md). La [tâche 16](automatisation-16.md) ajoute `room_automation` (états, occupation confirmée, consigne, validités, modes, causes et révision) et `heating_state` (`on`, `setpoint_valid`, consigne si connue). Les causes et modes sont des chaînes, les états des booléens ; utiliser `last`, pas `mean`, pour ces champs. La collecte ne pilote pas les automatismes.
 
 ## Recette
 

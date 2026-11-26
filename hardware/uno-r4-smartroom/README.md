@@ -4,9 +4,9 @@ Cette version porte les échanges MQTT de la simulation ESP32 sur le microcontr�
 
 ## Situation actuelle
 
-La carte physique est programmée et transmet des mesures réelles de **DHT11** (température et humidité) et de **PIR de type HC-SR501**. L'identification du PIR repose sur son aspect sur les photos du 26 novembre 2026, sa référence n'étant pas lisible. La configuration locale utilise DHT11 sur **D2** et PIR sur **A0**. L'utilisateur a confirmé le déplacement de l'alimentation du DHT11 sur IOREF (5V sur cette carte), le PIR restant alimenté par 5V. Le réseau a été configuré dans le fichier privé et la liaison MQTT, les mesures via USB et leur historique InfluxDB/API ont été vérifiés. Le modèle générique `config.example.h` garde les capteurs désactivés afin de ne pas supposer le matériel d'une autre installation. Aucune température, humidité ou présence de remplacement n'est publiée.
+La carte physique est programmée et transmet des mesures réelles de **DHT11** (température et humidité) et de **PIR de type HC-SR501**. L'identification du PIR repose sur son aspect sur les photos du 26 novembre 2026, sa référence n'étant pas lisible. La configuration locale utilise DHT11 sur **D2**, PIR sur **A0** et le signal du pont LDR sur **A5** (broches A0/A5 confirmées par l’utilisateur). L'utilisateur a confirmé le déplacement de l'alimentation du DHT11 sur IOREF (5V sur cette carte), le PIR restant alimenté par 5V. Le réseau a été configuré dans le fichier privé et la liaison MQTT, les mesures via USB et leur historique InfluxDB/API ont été vérifiés. Le modèle générique `config.example.h` garde les capteurs désactivés afin de ne pas supposer le matériel d'une autre installation. Aucune température, humidité ou présence de remplacement n'est publiée.
 
-Les **trois LED du simulateur sont remplacées par trois lettres indépendantes sur la matrice intégrée** : **G** à gauche pour la grande lampe, **P** au milieu pour la petite lampe, **C** à droite pour le chauffage. Une lettre allumée signifie ON ; son absence signifie OFF. Les boutons des deux lampes de l'application conservent leurs commandes. Le chauffage est initialement OFF et dispose d'une commande MQTT de démonstration ; l'automatisation de la tâche 16 reste à réaliser. Le capteur de lumière reste désactivé jusqu'à son ajout physique.
+Les **trois LED du simulateur sont remplacées par trois lettres indépendantes sur la matrice intégrée** : **G** à gauche pour la grande lampe, **P** au milieu pour la petite lampe, **C** à droite pour le chauffage. Une lettre allumée signifie ON ; son absence signifie OFF. Les boutons des deux lampes de l'application conservent leurs commandes. La [tâche 16](../../docs/automatisation-16.md) pilote maintenant les trois sorties selon présence, lumière et heure. Les commandes manuelles sont prioritaires cinq minutes, puis retour automatique. La LDR physique est activée ; ses lux restent estimés tant que sa résistance et sa calibration ne sont pas confirmées.
 
 ## Installation et configuration
 
@@ -49,7 +49,7 @@ Ce tableau décrit les signaux logiciels, **après identification des composants
 | Grande lampe de démonstration | Matrice intégrée, lettre G | Aucune LED externe |
 | Petite lampe de démonstration | Matrice intégrée, lettre P | Aucune LED externe |
 | Voyant chauffage | Matrice intégrée, lettre C | OFF au démarrage ; commande MQTT disponible |
-| LDR optionnelle | A1 | `SMARTROOM_HAS_LDR` = 1 |
+| LDR optionnelle | A5 | `SMARTROOM_HAS_LDR` = 1 |
 
 Les modules partagent GND avec l'Arduino. Pour un DHT nu, prévoir la résistance de rappel DATA–VCC recommandée par sa documentation (souvent 10 kΩ) ; certains modules l'intègrent déjà. Le code attend une sortie PIR activement pilotée, sans pull-up interne. Il attend 60 secondes après démarrage avant de publier la présence afin de laisser le PIR se stabiliser ; adapter cette durée au modèle identifié.
 
@@ -92,7 +92,7 @@ La matrice affiche les lettres dans trois zones séparées de trois colonnes, de
  G   P   C
 ```
 
-Les sorties démarrent toutes sur OFF. Les états sont conservés lors d'une reconnexion réseau et republiés après réabonnement ; un redémarrage de la carte les remet à OFF. Chaque commande actualise la matrice avant de publier l'état appliqué. Une panne d'initialisation de la matrice rejette les commandes et ne publie pas de faux état de lampe. Les publications confirment le tampon d'affichage, sans capteur optique.
+Les sorties démarrent toutes sur OFF, puis le moteur automatique décide lorsque les données nécessaires sont connues. Une coupure réseau ne suspend pas ce moteur ; les états sont republiés après reconnexion. Les réglages sont conservés en EEPROM, les priorités manuelles sont abandonnées au redémarrage. Chaque commande actualise la matrice avant de publier l'état appliqué. Une panne d'initialisation de la matrice rejette les commandes et ne publie pas de faux état de lampe. Les publications confirment le tampon d'affichage, sans capteur optique.
 
 | Indicateur | Topic de commande, sous le préfixe habituel | Topic d'état |
 | --- | --- | --- |
@@ -100,9 +100,9 @@ Les sorties démarrent toutes sur OFF. Les états sont conservés lors d'une rec
 | P | `lamp/small/set` | `lamp/small/state` |
 | C | `heating/set` | `heating/state` |
 
-Les trois commandes attendent `{"on":true}` ou `{"on":false}`. Les états utilisent le même format et sont retenus sur le broker. Envoyer les commandes sans rétention. Les commandes de chauffage sont propres à cette démonstration physique ; l'application actuelle n'a pas encore de bouton chauffage et le collecteur/API ne traitent pas encore `heating/state`. Le voyant C n'applique aucune consigne de température ni règle automatique. Voir [la documentation officielle de la matrice](https://docs.arduino.cc/tutorials/uno-r4-wifi/led-matrix/).
+Les trois commandes attendent `{"on":true}` ou `{"on":false}` et activent une priorité manuelle de cinq minutes. Les états des lampes conservent ce format ; `heating/state` ajoute version, métadonnées, consigne et raison. Les états sont retenus sur le broker ; envoyer les commandes sans rétention. Le collecteur/API enregistrent maintenant la demande de chauffage et les décisions, mais l’application actuelle n’a pas encore de bouton chauffage ni d’écran de réglages automatiques (tâche 17). C représente une demande du thermostat simulé, sans action sur la température réelle. Voir [la documentation officielle de la matrice](https://docs.arduino.cc/tutorials/uno-r4-wifi/led-matrix/).
 
-Pour la LDR optionnelle : LDR entre 5 V et A1, résistance fixe 10 kΩ entre A1 et GND ; référence ADC par défaut, résolution 12 bits. Le calcul utilise le rapport du pont diviseur. Les constantes de résistance/gamma de Wokwi sont un point de départ à **calibrer pour la vraie LDR**, pas une mesure de lux certifiée. Ne pas appliquer ce câblage à un module analogique non identifié.
+Pour la LDR optionnelle : LDR entre 5 V et A5, résistance fixe 10 kΩ entre A5 et GND ; référence ADC par défaut, résolution 12 bits. Le calcul utilise `R_LDR = R_fixe × (4095 − raw) / raw`, pour cette orientation précise du pont (`uno-r4-divider-v2`). La valeur réelle de la résistance fixe reste à confirmer sur le montage photographié. Les constantes de résistance/gamma de Wokwi sont un point de départ à **calibrer pour la vraie LDR**, pas une mesure de lux certifiée. Ne pas appliquer ce câblage à un module analogique non identifié.
 
 ## Compilation et téléversement
 
@@ -124,7 +124,7 @@ Par défaut le port est `/dev/ttyACM0`. Pour un autre port : `ARDUINO_PORT=/dev/
 4. Dans `task arduino:monitor`, attendre `WiFi connecte`, puis `MQTT connecte ; abonnements retablis`.
 5. Les boutons grande et petite lampe doivent commander respectivement G et P sur la matrice. Les journaux `TX .../sensors/room` contiennent les vraies mesures DHT ; `TX .../sensors/presence` apparaît après stabilisation du PIR. Vérifier leurs heures de réception dans l'application et InfluxDB.
 
-Les mesures DHT et de lumière sont publiées toutes les 5 secondes lorsqu'elles sont valides et que MQTT est connecté. Le PIR est lu environ toutes les 100 ms, transmet les changements et un état toutes les 5 secondes ; les opérations réseau peuvent retarder ces lectures. `motion=false` signifie absence de mouvement sur la sortie, pas preuve qu'une pièce est vide. Un DHT invalide ne produit aucune fausse valeur zéro. Les états des deux lampes et du voyant chauffage sont publiés après commande et reconnexion.
+Les mesures DHT et de lumière sont publiées toutes les 5 secondes lorsqu'elles sont valides et que MQTT est connecté. Le PIR est lu environ toutes les 100 ms, transmet les changements et un état toutes les 5 secondes ; les opérations réseau peuvent retarder ces lectures. `motion=false` signifie absence de mouvement sur la sortie, pas preuve qu'une pièce est vide. Un DHT invalide ne produit aucune fausse valeur zéro. Les états des deux lampes et du voyant chauffage sont publiés après changement et reconnexion. `automation/state` transmet aussi décisions, consigne et causes toutes les cinq secondes.
 
 La reconnexion Wi-Fi est réessayée toutes les 15 secondes et MQTT toutes les 5 secondes, avec réabonnement et republication des états courants. Les valeurs pendant une coupure ne sont pas mises en file pour un historique différé. Les autorités de confiance TLS viennent du firmware de connectivité de l'UNO ; en cas d'échec TLS persistant, vérifier son firmware et ses certificats avec les outils Arduino officiels.
 
@@ -162,6 +162,17 @@ Cette première recette concernait la LED « L », avant son remplacement par la
 - Après cette mise à jour, l'API retourne encore température, humidité et mouvement avec fraîcheur `recent`. Les derniers états historiques des deux lampes correspondent à G ON et P OFF. Le chauffage reste hors historique/API mobile jusqu'à son intégration dédiée.
 
 Le test se termine avec **G allumé, P et C éteints**. L'application peut ensuite commander G et P normalement. Aucune règle automatique de présence, d'heure ou de chauffage n'a été ajoutée par cette modification d'affichage.
+
+## Automatisation et LDR physique — tâche 16
+
+Le moteur commun, les contrats MQTT, la persistance EEPROM et la recette sont décrits dans [automatisation-16.md](../../docs/automatisation-16.md). Cette étape remplace les mentions « automatisation à réaliser » et « chauffage hors historique » des comptes rendus historiques ci-dessus.
+
+```bash
+task automation:status  # Réponse actuelle de la carte, configuration et causes
+task automation:auto    # Annule les priorités manuelles immédiatement
+```
+
+Le firmware avec DHT11/PIR/LDR et automatisation compile et a été chargé sur la carte : 110 464 octets de programme, 8 872 octets de mémoire dynamique. Les scénarios jour, nuit, lumière suffisante, thermostat et priorité manuelle expirante ont été vérifiés par MQTT, sans fabriquer de mesures capteurs. Les réglages normaux sont restaurés à la fin des essais ; la révision 4 a été retrouvée après un redémarrage réel. L'API/InfluxDB exposent les décisions et consignes ; leur affichage et réglage dans le mobile restent dans la tâche 17. La vérification optique des lettres et l'étalonnage des lux restent à confirmer.
 
 ## Références
 

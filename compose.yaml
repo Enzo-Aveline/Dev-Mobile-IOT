@@ -45,6 +45,11 @@ services:
     command: ["node", "index.js"]
     init: true
     restart: unless-stopped
+    # The Docker Desktop DNS forwarder failed on the iPhone hotspot (EAI_AGAIN).
+    # Explicit resolvers were verified from this container; keep service DNS internal.
+    dns:
+      - ${SMARTROOM_DNS_PRIMARY:-1.1.1.1}
+      - ${SMARTROOM_DNS_SECONDARY:-8.8.8.8}
     environment:
       <<: *influx-env
       MQTT_URL: ${MQTT_URL:-wss://broker.emqx.io:8084/mqtt}

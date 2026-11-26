@@ -1,6 +1,6 @@
 # Tâche 12 — API et historique mobile
 
-L'API Node.js lit InfluxDB OSS 2 ; le jeton reste côté serveur. Les dates retournées sont les dates de réception par le collecteur. Version des routes : `/api/v1`. L'API est limitée à la lecture en attendant le contrat de configuration de la tâche 16.
+L'API Node.js lit InfluxDB OSS 2 ; le jeton reste côté serveur. Les dates retournées sont les dates de réception par le collecteur. Version des routes : `/api/v1`. L'API est limitée à la lecture ; le contrat de réglages MQTT est disponible et sa passerelle HTTP reste dans la tâche 17.
 
 ## Démarrer
 
@@ -26,7 +26,7 @@ Redémarrer Expo avec `npx expo start --clear`. Le téléphone doit pouvoir acc�
 
 ## Contrat
 
-- `GET /api/v1/history?metric=temperature&room=room-1&start=2026-11-23T00:00:00Z&end=2026-11-24T00:00:00Z` : historique horodaté ; `metric` accepte `temperature`, `humidity`, `large`, `small`, `lux`, `light_valid` et `motion`. Dates UTC explicites, 24 h par défaut, maximum 30 jours. Les 5 000 points les plus récents sont retournés par ordre chronologique ; `truncated` indique une limitation. `motion=false` n'est pas une absence confirmée et la dernière valeur `lux` doit être rapprochée de `light_valid`.
+- `GET /api/v1/history?metric=temperature&room=room-1&start=2026-11-23T00:00:00Z&end=2026-11-24T00:00:00Z` : historique horodaté ; `metric` accepte `temperature`, `humidity`, `large`, `small`, `lux`, `light_valid` et `motion`, ainsi que les métriques automatiques ci-dessous. Dates UTC explicites, 24 h par défaut, maximum 30 jours. Les 5 000 points les plus récents sont retournés par ordre chronologique ; `truncated` indique une limitation. `motion=false` n'est pas une absence confirmée et la dernière valeur `lux` doit être rapprochée de `light_valid`.
 - `GET /api/v1/state?metric=temperature&room=room-1` : dernière valeur dans la période, âge en millisecondes et fraîcheur `recent`, `stale`, `unknown` ou `unverified`. Pour une lampe, l'absence de publication périodique empêche de conclure qu'elle est joignable ; sa fraîcheur est toujours `unverified`.
 - `GET /health` indique que le serveur HTTP répond, sans vérifier InfluxDB. Erreurs de requête : 400 ; InfluxDB indisponible : 503.
 
@@ -34,4 +34,8 @@ Le graphique du mobile affiche une courbe de température ou d'humidité sur une
 
 ## Reste à faire
 
-Les réglages, leur stockage durable, leur validation et confirmation par l'objet dépendent des contrats et arbitrages de la tâche 16. Le mouvement brut et les lux sont raccordés dans le code de la tâche 15 ; occupation, chauffage et événements automatiques restent à développer. Tester l'historique sur un téléphone physique ; les tests automatisés se lancent avec `npm --prefix api test`.
+Les réglages sont validés, persistés et confirmés par MQTT dans la [tâche 16](automatisation-16.md). Leur passerelle HTTP et les écrans de réglage restent dans la tâche 17. Tester l'historique sur un téléphone physique ; les tests automatisés se lancent avec `npm --prefix api test`.
+
+## Métriques de l’automatisation (tâche 16)
+
+Les routes de lecture acceptent aussi `heating`, `setpoint`, `setpoint_valid`, `occupied`, `occupied_valid`, `mode`, `lighting_reason`, `heating_reason`, `clock_valid` et `config_revision`, issus de `room_automation`. Les décisions sont publiées toutes les cinq secondes ; leur fraîcheur devient `stale` après vingt secondes. `occupied_valid` et `setpoint_valid` doivent être lus avec leur valeur : une valeur devenue inconnue ne produit pas de faux zéro et une ancienne valeur peut rester dans la base. Ces nouvelles données ne sont pas encore affichées par les écrans mobiles de la tâche 17.

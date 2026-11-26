@@ -76,3 +76,10 @@ Task s'installe selon la [documentation officielle](https://taskfile.dev/docs/in
 `task up`, `task test`, `task qr`, puis `task down` suivi de `task up` ont réussi sur le poste. L'API et le manifeste Expo sont joignables sur l'adresse LAN ; le bundle Android servi par Metro contient la bonne adresse de l'API. Les 67 points de température déjà présents dans la base ont été retrouvés après la migration et après l'arrêt/reprise.
 
 Un collecteur conteneurisé a également persisté des messages MQTT de test (température, humidité et deux lampes) dans un bucket temporaire, supprimé après vérification. Ce test n'a pas ajouté de données synthétiques à l'historique utilisateur. Le jeton InfluxDB est absent de l'environnement du conteneur mobile. L'accès depuis le téléphone physique reste à vérifier sur le réseau utilisé.
+
+
+## Résolution DNS sur le partage iPhone
+
+Le 26 novembre 2026, le relais DNS de Docker Desktop a renvoyé `EAI_AGAIN broker.emqx.io` alors que la résolution fonctionnait sur le PC. Les requêtes directes vers 1.1.1.1 et 8.8.8.8 ont réussi depuis le conteneur. Le service `collector` utilise maintenant ces résolveurs explicitement ; les noms internes comme `influxdb` restent résolus par Docker. Pour un réseau nécessitant ses propres DNS, définir `SMARTROOM_DNS_PRIMARY` et `SMARTROOM_DNS_SECONDARY` dans `infra/.env`, puis `task restart`.
+
+`task automation:status` vérifie une réponse fraîche de la carte et affiche ses raisons de décision ; `task automation:auto` rétablit le mode automatique. Le capteur et les automatismes continuent localement si la collecte est interrompue ; l'historique ne récupère pas les points perdus.
