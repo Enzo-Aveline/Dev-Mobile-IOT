@@ -6,6 +6,8 @@ Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi
 
 Projet pédagogique React Native / IoT.
 
+La [documentation technique détaillée](docs/documentation-technique.md) décrit l’architecture, le matériel, les contrats MQTT et API, la résilience, la sécurité, la confidentialité et les procédures d’exploitation.
+
 Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 
 ## Structure
