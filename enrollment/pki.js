@@ -35,13 +35,13 @@ function generatePki(dir,host) {
     const names=[...new Set([...hosts,'localhost','127.0.0.1'])];
     if(names.some(h=>!validHost(h)))throw new Error('Invalid certificate hostname');
     const existing=fs.existsSync(crt)?new X509Certificate(fs.readFileSync(crt)):null;
-    const trusted=existing && existing.checkIssued(new X509Certificate(fs.readFileSync(authority.cert))) &&
-      Date.parse(existing.validTo)>Date.now()+7*86400000 && names.every(h=>isIP(h)?existing.checkIP(h):existing.checkHost(h));
+    const trusted=existing && existing.subject===`CN=${names[0]}` && existing.checkIssued(new X509Certificate(fs.readFileSync(authority.cert))) &&
+      Date.parse(existing.validTo)>Date.now()+7*86400000 && names.every(h=>isIP(h) ? existing.checkIP(h) && (isIP(h)!==4 || existing.subjectAltName.split(', ').includes('DNS:'+h)) : existing.checkHost(h));
     if(trusted && fs.existsSync(key))return;
     const csr=path.join(dir,target+'.csr'),ext=path.join(dir,target+'.ext');
-    fs.writeFileSync(ext,`basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=${names.map(h=>(isIP(h)?'IP:':'DNS:')+h).join(',')}\n`,{mode:0o600});
+    fs.writeFileSync(ext,`basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=${names.flatMap(h=>isIP(h)===4?['IP:'+h,'DNS:'+h]:[(isIP(h)?'IP:':'DNS:')+h]).join(',')}\n`,{mode:0o600});
     try{
-      run('openssl',['req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=SmartRoom service','-keyout',key,'-out',csr]);
+      run('openssl',['req','-new','-newkey','rsa:2048','-nodes','-subj',`/CN=${names[0]}`,'-keyout',key,'-out',csr]);
       run('openssl',['x509','-req','-in',csr,'-CA',authority.cert,'-CAkey',authority.key,'-CAcreateserial','-days','365','-sha256','-extfile',ext,'-out',crt]);
       fs.chmodSync(key,0o600);fs.chmodSync(crt,0o644);
     }finally{for(const f of [csr,ext])try{fs.unlinkSync(f);}catch{}}
@@ -59,8 +59,8 @@ function initializeBroker(dir,principals) {
   const file=path.join(dir,'broker/dynamic-security.json');
   if(fs.existsSync(file))return;
   const password=fs.readFileSync(path.join(dir,'private/admin-password'),'utf8').trim();
-  run('docker',['run','--rm','-i','--user',`${process.getuid()}:${process.getgid()}`,'-v',`${path.resolve(dir)}:/security`,'--entrypoint','mosquitto_ctrl',
-    'eclipse-mosquitto:2.0.22','dynsec','init','/security/broker/dynamic-security.json','enrollment-admin'],{input:password+'\n'+password+'\n'});
+  run('docker',['run','--rm','-i','--user',`${process.getuid()}:${process.getgid()}`,'-v',`${path.resolve(dir,'broker')}:/broker`,'--entrypoint','mosquitto_ctrl',
+    'eclipse-mosquitto:2.0.22','dynsec','init','/broker/dynamic-security.json','enrollment-admin'],{input:password+'\n'+password+'\n'});
   const value=JSON.parse(fs.readFileSync(file,'utf8'));
   value.clients[0].clientid='sr-enrollment-admin';
   value.roles=[{rolename:'admin',acls:[

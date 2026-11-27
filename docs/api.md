@@ -1,3 +1,5 @@
+> Cette procédure décrit la configuration antérieure à la tâche 18. Pour l’installation Arduino actuelle, utiliser [la procédure sécurisée](securite-18.md) et `compose.secure.yaml`.
+
 # Tâche 12 — API et historique mobile
 
 L'API Node.js lit InfluxDB OSS 2 ; le jeton reste côté serveur. Les dates retournées sont les dates de réception par le collecteur. Version des routes : `/api/v1`. Les routes historiques restent en lecture ; la [tâche 17](mobile-17.md) ajoute lecture et écriture des réglages via MQTT, avec confirmation par l’objet.

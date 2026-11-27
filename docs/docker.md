@@ -1,3 +1,5 @@
+> Cette procédure décrit la configuration antérieure à la tâche 18. Pour l’installation Arduino actuelle, utiliser [la procédure sécurisée](securite-18.md) et `compose.secure.yaml`.
+
 # Services locaux avec Docker et Task
 
 ## Démarrage quotidien

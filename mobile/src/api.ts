@@ -2,6 +2,8 @@ import { roomId } from './config';
 import type { Confirmation } from './types';
 export let apiUrl = '';
 let bearer = '';
+let unauthorized: (() => void) | null = null;
+export function onUnauthorized(callback: (() => void) | null) { unauthorized = callback; }
 export function configureApi(value: { url: string; token: string } | null) { apiUrl = value?.url.replace(/\/$/, '') || ''; bearer = value?.token || ''; }
 export async function request<T>(path: string, options: RequestInit = {}, timeout = 30000): Promise<T> {
   if (!apiUrl || !bearer) throw new Error('L’adresse du service n’est pas configurée.');
@@ -9,6 +11,7 @@ export async function request<T>(path: string, options: RequestInit = {}, timeou
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch(`${apiUrl}${path}${path.includes('?') ? '&' : '?'}room=${encodeURIComponent(roomId)}`, { ...options, headers: { ...options.headers, Authorization: `Bearer ${bearer}` }, signal: controller.signal });
+    if (response.status === 401) unauthorized?.();
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Le service est indisponible.');
     return data as T;

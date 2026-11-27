@@ -8,7 +8,7 @@ import { type Automation, type Confirmation, validAutomation } from './types';
 
 type Sample<T> = { value: T; receivedAt: number; epoch: number };
 type Device = 'large' | 'small' | 'heating';
-export function useRoom(grant: Grant | null) {
+export function useRoom(grant: Grant | null, rejected: () => void) {
   const topicPrefix = grant?.client.prefix || '';
   const mqttUrl = grant?.mqtt.wssUrl || '';
   const connection = useRef<MqttClient | null>(null);
@@ -93,7 +93,7 @@ export function useRoom(grant: Grant | null) {
       else if (topic.endsWith('/light') && typeof v.valid === 'boolean' &&
         (v.valid ? typeof v.lux === 'number' && Number.isFinite(v.lux) && v.lux >= 0.1 && v.lux <= 100000 : v.lux === null)) setLight(sample({ lux: v.lux, valid: v.valid, estimated: v.estimated === true }));
     });
-    client.on('error', err => { setError(err.message); setStatus('Connexion en cours de reprise…'); });
+    client.on('error', err => { if ((err as Error & { code?: number }).code === 5) rejected(); setError(err.message); setStatus('Connexion en cours de reprise…'); });
     client.on('reconnect', () => { setReady(false); setStatus('Reconnexion au service…'); });
     client.on('close', () => { setReady(false); setStatus('Connexion interrompue'); clearPending(); });
     client.on('offline', () => setReady(false));

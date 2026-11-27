@@ -3,19 +3,18 @@
 import os
 import pathlib
 import time
-import serial
+from arduino_usb import serial_port, lines
 port = os.environ.get('ARDUINO_PORT', '/dev/ttyACM0')
 code = pathlib.Path('.security/outbox/arduino-1-code.txt').read_text().strip()
 if len(code) != 43:
     raise SystemExit('Créer un code avec task security:code -- arduino-1')
-with serial.Serial(port, 115200, timeout=1, exclusive=True) as usb:
+with serial_port(port) as fd:
     time.sleep(2)
-    usb.write(('enroll ' + code + '\n').encode())
-    usb.flush()
-    print('Code transmis par USB. Attente de la confirmation HTTPS…')
-    deadline = time.monotonic() + 45
-    while time.monotonic() < deadline:
-        line = usb.readline().decode(errors='replace').strip()
+    os.write(fd, ('enroll ' + code + '\n').encode())
+    print('Code transmis par USB. Attente de la confirmation HTTPS…', flush=True)
+    for line in lines(fd, 55):
+        if line.startswith(('Diagnostic HTTPS', 'Association HTTPS indisponible')):
+            print(line, flush=True)
         if line.startswith('Association HTTPS valide'):
             pathlib.Path('.security/outbox/arduino-1-code.txt').unlink(missing_ok=True)
             print('Arduino associé ; accès MQTT TLS temporaires reçus.')

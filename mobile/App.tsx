@@ -11,7 +11,7 @@ type Tab = 'room' | 'activity' | 'settings';
 const tabs: { key: Tab; name: string; icon: IconName }[] = [ { key: 'room', name: 'Pièce', icon: 'home' }, { key: 'activity', name: 'Activité', icon: 'activity' }, { key: 'settings', name: 'Réglages', icon: 'settings' } ];
 export default function App() {
   const association = useAssociation();
-  const room = useRoom(association.grant);
+  const room = useRoom(association.grant, association.rejected);
   const [tab, setTab] = useState<Tab>('room');
   const [visited, setVisited] = useState<Tab[]>(['room']);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);

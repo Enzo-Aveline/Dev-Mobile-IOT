@@ -34,11 +34,17 @@ class SecureAssociation {
     for(unsigned i=0;i<value.length();i++){const char c=value[i];if(!isalnum(c)&&c!='_'&&c!='-')return false;}return true;
   }
   bool request(const char* route,const String& body,String& response,int& status) {
-    WiFiSSLClient https;https.setTimeout(12000);https.setCACert(SMARTROOM_HTTPS_CA);
-    if(!https.connect(SMARTROOM_ENROLLMENT_HOST,SMARTROOM_ENROLLMENT_PORT)){https.stop();return false;}
+    WiFiSSLClient https;https.setTimeout(12000);https.setConnectionTimeout(6000);https.setCACert(SMARTROOM_HTTPS_CA);
+    if(!https.connect(SMARTROOM_ENROLLMENT_HOST,SMARTROOM_ENROLLMENT_PORT)){
+      https.stop();
+      WiFiClient probe;probe.setConnectionTimeout(3000);
+      const bool reachable=probe.connect(SMARTROOM_ENROLLMENT_HOST,SMARTROOM_ENROLLMENT_PORT);probe.stop();
+      Serial.print("Diagnostic HTTPS : TCP=");Serial.print(reachable?"ok":"injoignable");Serial.print(" IP=");Serial.print(WiFi.localIP());Serial.print(" firmware WiFi=");Serial.print(WiFi.firmwareVersion());Serial.print(" UTC=");Serial.println(WiFi.getTime());
+      return false;
+    }
     https.print(String("POST ")+route+" HTTP/1.1\r\nHost: "+SMARTROOM_ENROLLMENT_HOST+":"+SMARTROOM_ENROLLMENT_PORT+"\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+body.length()+"\r\n\r\n"+body);
     const uint32_t start=millis();String line;unsigned total=0;int length=-1;bool first=true,headers=false;
-    while(millis()-start<12000 && !headers && (https.connected()||https.available())){
+    while(millis()-start<12000 && !headers && (https.available()||https.connected())){
       if(!https.available()){delay(1);continue;}char c=https.read();if(++total>8192){https.stop();return false;}
       if(c=='\n'){
         line.trim();if(first){if(!line.startsWith("HTTP/1.1 ")){https.stop();return false;}status=line.substring(9,12).toInt();first=false;}
@@ -49,8 +55,12 @@ class SecureAssociation {
     }
     if(!headers||length<0||length>12288){https.stop();return false;}
     response.reserve(length);
-    while(response.length()<(unsigned)length && millis()-start<12000 && (https.connected()||https.available())){
-      if(https.available())response+=char(https.read());else delay(1);
+    while(response.length()<(unsigned)length && millis()-start<12000 && (https.available()||https.connected())){
+      const int available=https.available();
+      if(available>0){
+        uint8_t chunk[128];const size_t wanted=min((unsigned)sizeof(chunk),min((unsigned)available,(unsigned)length-response.length()));
+        const int count=https.read(chunk,wanted);for(int i=0;i<count;i++)response+=char(chunk[i]);
+      }else delay(1);
     }
     https.stop();return response.length()==(unsigned)length;
   }

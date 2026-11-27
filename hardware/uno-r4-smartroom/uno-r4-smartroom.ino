@@ -472,6 +472,7 @@ void setup() {
   clientId = id;
   association.begin();
   mqtt.setCallback(onMessage);
+  transport.setConnectionTimeout(6000);
   mqtt.setKeepAlive(15);
   mqtt.setSocketTimeout(5);
   if (!mqtt.setBufferSize(2048)) Serial.println("Allocation du tampon MQTT impossible");

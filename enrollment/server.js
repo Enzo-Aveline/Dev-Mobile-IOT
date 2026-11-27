@@ -42,6 +42,8 @@ function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.
       return send(200,result);
     } catch(error) { return send(error instanceof GrantError?error.status:503,{error:error instanceof GrantError?error.message:'Association indisponible.',code:error instanceof GrantError?error.code:'unavailable'}); }
   });
+  let lastTlsLog=0;
+  server.on('tlsClientError',error=>{if(now()-lastTlsLog>10000){lastTlsLog=now();console.error('HTTPS TLS handshake rejected:',error.code||'tls_error');}});
   server.headersTimeout=5000;server.requestTimeout=10000;server.keepAliveTimeout=5000;server.maxConnections=64;
   return server;
 }

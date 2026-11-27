@@ -10,7 +10,7 @@ tasks:
       - task: up
 
   setup:
-    desc: Prépare les secrets locaux et détecte l'adresse du PC
+    desc: Prépare les certificats et détecte l’adresse du PC
     cmds:
       - node scripts/security.cjs setup
 
@@ -120,12 +120,12 @@ tasks:
       - bash scripts/test-automation.sh
 
   automation:status:
-    desc: Lire les décisions et réglages confirmés par la carte
+    desc: "Ancien diagnostic désactivé en mode sécurisé : utiliser l’application"
     cmds:
       - '{{.COMPOSE}} exec -T collector node automation-cli.js status'
 
   automation:auto:
-    desc: Annuler les commandes manuelles et revenir en automatique
+    desc: "Ancien diagnostic désactivé en mode sécurisé : utiliser l’application"
     cmds:
       - '{{.COMPOSE}} exec -T collector node automation-cli.js auto'
 

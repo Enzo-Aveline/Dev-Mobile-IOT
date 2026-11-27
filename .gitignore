@@ -12,3 +12,7 @@ dist/
 hardware/uno-r4-smartroom/config.local.h
 .security/
 hardware/uno-r4-smartroom/security.local.h
+mobile/public/smartroom.mobileconfig
+mobile/public/smartroom-https-ca.cer
+
+**/__pycache__/

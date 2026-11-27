@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { colors } from './components/ui';
-import { configureApi } from './api';
+import { configureApi, onUnauthorized } from './api';
 import { roomId, deviceId } from './config';
 export type Grant = { version: number; client: { id: string; role: string; room: string; device: string; prefix: string }; mqtt: { wssUrl: string; clientId: string; username: string; password: string }; api: { url: string; token: string }; expiresIn: number; deadline?: number; refreshToken: string };
 type Saved = { url: string; refreshToken: string };
@@ -65,13 +65,15 @@ export function useAssociation() {
     return () => { active = false; clearTimeout(renewal); if (expiry) clearTimeout(expiry); };
   }, [saved, retry]); // The grant and refresh secret are rotated together.
   useEffect(() => { const sub = AppState.addEventListener('change', s => { if (s === 'active') { configureApi(null); setGrant(null); setRetry(n => n + 1); } }); return () => sub.remove(); }, []);
+  function rejected() { void clear().catch(() => {}).finally(() => setError('Accès refusé. Demandez un nouveau code d’association.')); }
+  useEffect(() => { onUnauthorized(rejected); return () => onUnauthorized(null); }, []);
   async function pair(url: string, code: string) {
     setLoading(true); setError('');
     try { if (!/^[A-Za-z0-9_-]{43}$/.test(code.trim())) throw new Error('Recopiez le code d’association à usage unique fourni par le PC.'); await accept(url, await call(url, '/v1/enroll', { code: code.trim() })); }
     catch (e) { setError(e instanceof Error && e.name !== 'TypeError' && e.name !== 'AbortError' ? e.message : 'Connexion HTTPS impossible. Vérifiez le réseau et installez le certificat SmartRoom.'); }
     finally { setLoading(false); }
   }
-  return { grant, loading, error, pair, clear };
+  return { grant, loading, error, pair, clear, rejected };
 }
 export function PairingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
   const [url, setUrl] = useState(process.env.EXPO_PUBLIC_ENROLLMENT_URL || ''); const [code, setCode] = useState('');

@@ -1,3 +1,5 @@
+> État historique de la tâche 14. L’installation Arduino actuelle est décrite dans [la tâche 18](securite-18.md), qui remplace les anciennes hypothèses de broker public.
+
 # SmartRoom — dossier de sécurité
 
 État du 26 novembre 2026. Source : [tâche 14](https://app.notion.com/p/410d8ec18af481baa415cbc00d4595fc) et [architecture du projet](https://app.notion.com/p/410d8ec18af4813fb4a6cf9a809b6f2a). Ce dossier décrit les contrôles observés dans le code et l'installation de démonstration. Le déroulé oral et les sept chapitres du module sont dans [la préparation de l'oral](preparation-oral.md).

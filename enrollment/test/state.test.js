@@ -67,3 +67,11 @@ test('roles separate telemetry, commands and control; no unbounded topic wildcar
   for(const role of [mobile,device,collector])assert.ok(role.acls.every(a=>!a.topic.includes('#')&&!a.topic.includes('$CONTROL')));
   assert.throws(()=>roleDefinition({...p,prefix:'evil/#',role:'mobile'}));
 });
+
+test('revocation burns pending pairing codes even if broker control is unavailable',async t=>{
+  const {state,broker}=setup(t);
+  const first=await state.createCode('mobile');await state.enroll(first.code);
+  const pending=await state.createCode('mobile');broker.disable=async()=>{throw new Error('broker down');};
+  await assert.rejects(state.revoke('mobile'));
+  await assert.rejects(state.enroll(pending.code),e=>e.status===401);
+});

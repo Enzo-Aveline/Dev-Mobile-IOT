@@ -10,7 +10,7 @@ const dir=path.join(root,'.security');
 const run=(cmd,args,options={})=>{const p=spawnSync(cmd,args,{stdio:'inherit',...options});if(p.status!==0)throw new Error(`${cmd} failed`);return p.stdout;};
 const compose=(...args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...args]);
 function host(){if(process.env.SECURITY_HOST)return process.env.SECURITY_HOST;const text=run('ip',['-4','route','get','1.1.1.1'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const ip=text.match(/\bsrc ([\d.]+)/)?.[1];if(!ip)throw new Error('Set SECURITY_HOST to the PC address or VPS domain');return ip;}
-function prepare(){const env=readEnv();setup({dir,host:host(),prefix:env.MQTT_TOPIC_PREFIX,room:env.ROOM_ID,device:env.DEVICE_ID});arduinoHeader();}
+function prepare(){if(!fs.existsSync('infra/.env'))run('bash',['scripts/dev.sh','setup']);const env=readEnv();setup({dir,host:host(),prefix:env.MQTT_TOPIC_PREFIX,room:env.ROOM_ID,device:env.DEVICE_ID});arduinoHeader();run('python3',['scripts/create-trust-profile.py']);}
 function arduinoHeader(){
   const env=readEnv('.security/compose.env');
   const ca=fs.readFileSync(path.join(dir,'public/https-ca.pem'),'utf8');
@@ -25,7 +25,7 @@ async function backup(){
   const target=path.join(dir,'backups','before-tls');if(fs.existsSync(path.join(target,'complete')))return;
   fs.mkdirSync(target,{recursive:true,mode:0o700});
   const id=run('docker',['compose','--env-file','infra/.env','-f','compose.yaml','ps','-q','influxdb'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
-  if(!id)throw new Error('Start existing InfluxDB before the first migration');
+  if(!id){run('docker',['compose','--env-file','infra/.env','-f','compose.yaml','up','-d','--wait','influxdb']);return backup();}
   // Secret comes from the existing container environment, never from a command argument.
   run('docker',['exec',id,'sh','-c','umask 077; export INFLUX_TOKEN="$DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"; influx backup --host http://127.0.0.1:8086 /tmp/smartroom-before-tls']);
   run('docker',['cp',id+':/tmp/smartroom-before-tls/.',target]);fs.writeFileSync(path.join(target,'complete'),'complete\n',{mode:0o600});
@@ -34,7 +34,7 @@ async function backup(){
 async function up(){
   prepare();
   const migrated=fs.existsSync(path.join(dir,'enabled'));
-  if(!migrated){await backup();await provisionInflux(dir);}
+  if(!migrated){await backup();await provisionInflux(dir);fs.writeFileSync(path.join(dir,'enabled'),'migration-pending\n',{mode:0o600});}
   // Remove the diagnostic broker and old public-broker clients; keep all data volumes.
   run('docker',['compose','--env-file','infra/.env','-f','compose.yaml','stop','api','collector','mobile','mosquitto']);
   compose('up','-d','--build','--wait','--wait-timeout','120','secure-mqtt');

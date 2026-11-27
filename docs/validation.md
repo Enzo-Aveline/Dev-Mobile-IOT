@@ -23,3 +23,8 @@ Ces observations complètent les vérifications techniques et valident le critè
 ## Limites du socle
 
 Pas de broker ni de réseau MQTT à cette étape. Pas de dépôt distant configuré. Aucun secret nécessaire au test local. npm a signalé cinq vulnérabilités modérées dans l'arbre initial du template ; aucune correction forcée changeant les versions du SDK n'a été appliquée.
+
+
+## Tâche 18 — chaîne physique sécurisée
+
+Voir [la procédure et les preuves de sécurité](securite-18.md). Sur le PC : sept services sains, historique conservé, ACL et droits InfluxDB séparés, API authentifiée, Arduino enrôlé par HTTPS et données récentes sur le chemin complet. Reconnexion après redémarrage et renouvellement des accès sur la carte vérifiés. La validation HTTPS du téléphone est reportée au VPS à la demande de l’utilisateur ; tâche 18 maintenue en cours.

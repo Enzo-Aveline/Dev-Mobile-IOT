@@ -1,3 +1,5 @@
+> Cette procédure décrit la configuration antérieure à la tâche 18. Pour l’installation Arduino actuelle, utiliser [la procédure sécurisée](securite-18.md) et `compose.secure.yaml`.
+
 # Tâche 11 — Collecte MQTT vers InfluxDB
 
 Configuration de développement : InfluxDB OSS 2.7.12, bucket `smartroom`, rétention initiale de 30 jours et volume Docker persistant. Le collecteur Node.js s'abonne au broker EMQX. Le jeton reste côté serveur : ne jamais le placer dans le code mobile ni le committer. Le jeton initial est administrateur ; créer un jeton limité au bucket pour un déploiement durable.

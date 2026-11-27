@@ -22,7 +22,7 @@ function setup({dir,host,prefix='smartroom/demo-7e4c918b',room='room-1',device='
     allowedOrigins:[`http://${host}:8081`,'http://localhost:8081','http://127.0.0.1:8081']});
   if(!fs.existsSync(path.join(dir,'registry/api-sessions.json')))atomicJson(path.join(dir,'registry/api-sessions.json'),{version:1,sessions:[]});
   initializeBroker(dir,principals);
-  fs.writeFileSync(path.join(dir,'compose.env'),`SECURITY_HOST=${host}\nSECURITY_DIR=${path.resolve(dir)}\nSECURITY_ENROLLMENT_PORT=${ports.enrollment}\nSECURITY_MQTT_PORT=${ports.mqtt}\nSECURITY_WSS_PORT=${ports.wss}\nSECURITY_UID=${process.getuid()}\nSECURITY_GID=${process.getgid()}\n`,{mode:0o600});
+  fs.writeFileSync(path.join(dir,'compose.env'),`SECURITY_HOST=${host}\nSECURITY_BIND=${process.env.SECURITY_BIND || (require('node:net').isIP(host) ? host : '0.0.0.0')}\nSECURITY_DIR=${path.resolve(dir)}\nSECURITY_ENROLLMENT_PORT=${ports.enrollment}\nSECURITY_MQTT_PORT=${ports.mqtt}\nSECURITY_WSS_PORT=${ports.wss}\nSECURITY_UID=${process.getuid()}\nSECURITY_GID=${process.getgid()}\n`,{mode:0o600});
   console.log('Security configuration ready; private keys remain outside service mounts.');
   return {dir,host,principals,endpoints};
 }
