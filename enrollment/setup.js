@@ -6,6 +6,9 @@ const {generatePki,initializeBroker}=require('./pki');
 const {atomicJson}=require('./state');
 function setup({dir,host,prefix='smartroom/demo-7e4c918b',room='room-1',device='esp32-1',accessSeconds=900,ports={enrollment:8443,mqtt:8883,wss:8884}}) {
   generatePki(dir,host);
+  const privacyFile=path.join(dir,'privacy/state.json');
+  const {loadPolicy,savePolicy}=require('../shared/privacy/policy');
+  savePolicy(privacyFile,loadPolicy(privacyFile));
   const principal=(id,role,endpoint)=>({id,role,endpoint,room,device,prefix});
   const principals=Object.fromEntries([
     principal('arduino-1','device','lan'),principal('mobile-1','mobile','lan'),

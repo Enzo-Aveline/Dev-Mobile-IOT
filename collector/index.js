@@ -4,7 +4,8 @@ const http = require('node:http');
 const https = require('node:https');
 const fs = require('node:fs');
 const { providerFromEnv, mqttOptions, readServiceToken } = require('../shared/security-node/client');
-const { InfluxDB, Point } = require('@influxdata/influxdb-client');
+const { PrivateHistory,createPrivacyServer } = require('./privacy');
+const { Point } = require('@influxdata/influxdb-client');
 const { historyEvents } = require('./history');
 const { parseMessage } = require('./parse');
 
@@ -15,11 +16,34 @@ const secure=process.env.SECURITY_REQUIRED==='1';
 const INFLUX_TOKEN=readServiceToken();
 if (!INFLUX_TOKEN || (secure && !INFLUX_URL.startsWith('https://'))) { console.error('Secure InfluxDB configuration required'); process.exit(1); }
 const transportOptions=process.env.INFLUX_CA_FILE?{agent:new https.Agent({ca:fs.readFileSync(process.env.INFLUX_CA_FILE),rejectUnauthorized:true,minVersion:'TLSv1.2'})}:undefined;
-const writer = new InfluxDB({ url: INFLUX_URL, token: INFLUX_TOKEN, transportOptions }).getWriteApi(INFLUX_ORG, INFLUX_BUCKET, 'ms', {
-  flushInterval: 1000,
-  writeFailed(error) { console.error('InfluxDB write failed:', error.message); },
-  writeRetrySkipped(entries) { console.error('InfluxDB retry buffer full; dropped', entries.length, 'points'); },
-});
+async function influx(route,body,contentType='text/plain') {
+  const endpoint=new URL(route,INFLUX_URL);
+  return new Promise((resolve,reject)=>{
+    const transport=endpoint.protocol==='https:'?https:http;
+    const req=transport.request(endpoint,{...transportOptions,method:'POST',headers:{Authorization:'Token '+INFLUX_TOKEN,'Content-Type':contentType}},res=>{
+      res.resume();res.on('error',reject);
+      res.on('end',()=>res.statusCode===204?resolve():reject(new Error('InfluxDB write refused')));
+    });
+    req.setTimeout(8000,()=>req.destroy(new Error('InfluxDB timeout')));
+    req.on('error',reject);req.end(body);
+  });
+}
+const params=new URLSearchParams({org:INFLUX_ORG,bucket:INFLUX_BUCKET,precision:'ms'});
+const line=(event,time)=>makePoint(event,time).toLineProtocol({convertTime:v=>String(v.getTime())});
+const history=new PrivateHistory({file:process.env.PRIVACY_STATE_FILE || '/tmp/smartroom-privacy.json',
+  write:(events,time)=>influx('/api/v2/write?'+params,
+    (time===undefined?events.map(e=>line(e.event,e.time)):events.map(e=>line(e,time))).join('\n')),
+  erase:until=>influx('/api/v2/delete?'+params,JSON.stringify({start:'1970-01-01T00:00:00Z',stop:new Date(until).toISOString(),predicate:'room="'+ROOM_ID+'"'}),'application/json')});
+const privacyServer=secure?createPrivacyServer({store:history,room:ROOM_ID,registry:process.env.PRIVACY_AUTH_REGISTRY,
+  tls:{key:fs.readFileSync(process.env.PRIVACY_TLS_KEY),cert:fs.readFileSync(process.env.PRIVACY_TLS_CERT)}}).listen(3003,'0.0.0.0'):null;
+let maintaining=false;
+const privacyTimer=setInterval(async()=>{
+  if (maintaining) return;
+  maintaining=true;
+  try {await history.reconcile();await history.flush();}
+  catch {console.error('History operation awaiting retry');}
+  finally {maintaining=false;}
+},5000);
 let client=null,provider=null;
 const historyTopic = MQTT_TOPIC_PREFIX + '/history/sample';
 const ackTopic = MQTT_TOPIC_PREFIX + '/history/ack';
@@ -67,7 +91,7 @@ active.on('message', (topic, payload, packet) => {
   const event = parseMessage(topic, payload.toString(), packet.retain, MQTT_TOPIC_PREFIX, { room: ROOM_ID, device: DEVICE_ID });
   if (!event) return;
   if (topic.startsWith(MQTT_TOPIC_PREFIX + '/sensors/') && JSON.parse(payload).bufferedHistory === true) return;
-  writer.writePoint(makePoint(event, Date.now()));
+  history.queue(event,Date.now());
 });
 }
 
@@ -91,21 +115,7 @@ async function archiveSample(connection,payload) {
   if (!sample || historyWriting) return;
   historyWriting = true;
   try {
-    const endpoint = new URL('/api/v2/write', INFLUX_URL);
-    endpoint.search = new URLSearchParams({org:INFLUX_ORG,bucket:INFLUX_BUCKET,precision:'ms'});
-    const body = sample.events.map(e => makePoint(e,sample.time).toLineProtocol(writer)).join('\n');
-    await new Promise((resolve,reject) => {
-      const transport = endpoint.protocol === 'https:' ? https : http;
-      const req = transport.request(endpoint,{...transportOptions,method:'POST',
-        headers:{Authorization:'Token '+INFLUX_TOKEN,'Content-Type':'text/plain'}},res => {
-        res.resume();
-        res.on('error',reject);
-        res.on('end',() => res.statusCode === 204 ? resolve() : reject(new Error('HTTP '+res.statusCode)));
-      });
-      req.setTimeout(5000,() => req.destroy(new Error('timeout')));
-      req.on('error',reject);
-      req.end(body);
-    });
+    await history.record(sample.events,sample.time);
     if (connection === client && connection.connected) connection.publish(ackTopic,String(sample.time),{qos:1});
   } catch (error) {
     console.error('Archive awaiting retry:',error.message);
@@ -117,10 +127,10 @@ async function stop() {
   if (stopping) return;
   stopping = true;
   subscribed = false;
-  health?.close();
+  health?.close();privacyServer?.close();clearInterval(privacyTimer);
   provider?.stop();
   client?.end(true);
-  try { await writer.close(); } catch (error) { console.error('InfluxDB flush failed:', error.message); process.exitCode = 1; }
+  try { await history.flush(); } catch { console.error('History flush pending'); }
 }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

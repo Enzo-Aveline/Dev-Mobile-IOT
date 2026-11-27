@@ -20,7 +20,7 @@ function validHost(host) {
 }
 function generatePki(dir,host) {
   if(!validHost(host))throw new Error('Invalid security hostname');
-  for(const sub of ['ca','public','tls','gateway','api','influx','broker','private','registry','outbox','clients/api','clients/collector'])fs.mkdirSync(path.join(dir,sub),{recursive:true,mode:0o700});
+  for(const sub of ['ca','public','tls','gateway','api','influx','broker','private','registry','outbox','clients/api','clients/collector','collector','privacy'])fs.mkdirSync(path.join(dir,sub),{recursive:true,mode:0o700});
   const createAuthority=(name,label)=>{
     const key=path.join(dir,'ca',`${name}.key`),cert=path.join(dir,'public',`${name}.pem`);
     if(!fs.existsSync(key) && !fs.existsSync(cert))run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-sha256','-days','3650','-subj',`/CN=${label}`,
@@ -48,6 +48,7 @@ function generatePki(dir,host) {
   };
   issue('tls/https',https,[host,'enrollment']);
   issue('api/https',https,[host,'api']);
+  issue('collector/https',https,['collector']);
   issue('influx/https',https,['influxdb']);
   issue('broker/mqtt',broker,['secure-broker']);
   issue('gateway/mqtt',broker,[host,'secure-mqtt']);

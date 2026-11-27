@@ -174,3 +174,8 @@ tasks:
       - npm --prefix enrollment ci --no-audit --no-fund
       - npm --prefix enrollment test
       - node enrollment/test/integration.cjs
+
+  privacy:reconcile:
+    desc: Réapplique les effacements et la rétention après une restauration InfluxDB
+    cmds:
+      - node scripts/privacy.cjs reconcile

@@ -27,6 +27,7 @@ function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.
     if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');return send(204,null);}
     const url=new URL(req.url,'https://localhost');
     if(url.pathname==='/health' && req.method==='GET')return send(ready()?200:503,{status:ready()?'ok':'unavailable'});
+    if(url.pathname==='/v1/privacy' && req.method==='GET')return send(200,require('../shared/privacy/notice.json'));
     if(url.pathname==='/v1/ca' && req.method==='GET')return send(200,{version:1,ca:state.ca,fingerprintSha256:new X509Certificate(state.ca).fingerprint256});
     if(req.method!=='POST' || !['/v1/enroll','/v1/refresh'].includes(url.pathname))return send(404,{error:'Route inconnue.'});
     if(!ready())return send(503,{error:'Le service de connexion est indisponible.'});

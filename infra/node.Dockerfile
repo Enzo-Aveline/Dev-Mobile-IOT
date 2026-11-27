@@ -7,5 +7,6 @@ COPY --chown=node:node ${APP_DIR}/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --chown=node:node ${APP_DIR}/ ./
 COPY --chown=node:node shared/security-node/ /shared/security-node/
+COPY --chown=node:node shared/privacy/ /shared/privacy/
 USER node
 CMD ["npm", "start"]

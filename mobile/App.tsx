@@ -5,6 +5,7 @@ import { useAssociation, PairingScreen } from './src/security';
 import { useRoom } from './src/useRoom';
 import { RoomScreen } from './src/RoomScreen';
 import { SettingsScreen } from './src/SettingsScreen';
+import { PrivacyControls } from './src/Privacy';
 import { History } from './src/History';
 import { colors, Icon, type IconName } from './src/components/ui';
 type Tab = 'room' | 'activity' | 'settings';
@@ -12,6 +13,7 @@ const tabs: { key: Tab; name: string; icon: IconName }[] = [ { key: 'room', name
 export default function App() {
   const association = useAssociation();
   const room = useRoom(association.grant, association.rejected);
+  const [historyRevision,setHistoryRevision] = useState(0);
   const [tab, setTab] = useState<Tab>('room');
   const [visited, setVisited] = useState<Tab[]>(['room']);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
@@ -21,8 +23,8 @@ export default function App() {
     <View style={s.header}><View style={s.brand}><View style={s.logo}><Icon name="home" color="#fff" size={17}/></View><Text style={s.brandText}>smartroom<Text style={s.brandDot}>.</Text></Text></View><View style={s.connection}><View style={[s.dot, { backgroundColor: room.live ? colors.green : '#BDAD80' }]}/><Text style={s.connectionText}>{room.live ? 'Pièce connectée' : room.ready ? 'En attente de la carte' : 'Reconnexion…'}</Text></View></View>
     <ScrollView ref={scroll} style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={[s.screen, tab !== 'room' && s.hidden]}><RoomScreen room={room} openSettings={() => navigate('settings')}/></View>
-      {visited.includes('activity') && <View style={[s.screen, tab !== 'activity' && s.hidden]}><History/></View>}
-      {visited.includes('settings') && <View style={[s.screen, tab !== 'settings' && s.hidden]}><SettingsScreen room={room}/><Pressable accessibilityRole="button" onPress={() => { void association.clear(); }}><Text style={{ color: colors.green, paddingVertical: 16 }}>Dissocier ce téléphone</Text></Pressable></View>}
+      {visited.includes('activity') && <View style={[s.screen, tab !== 'activity' && s.hidden]}><History key={historyRevision}/></View>}
+      {visited.includes('settings') && <View style={[s.screen, tab !== 'settings' && s.hidden]}><SettingsScreen room={room}/><PrivacyControls onChanged={() => setHistoryRevision(v=>v+1)}/><Pressable accessibilityRole="button" onPress={() => { void association.clear(); }}><Text style={{ color: colors.green, paddingVertical: 16 }}>Dissocier ce téléphone</Text></Pressable></View>}
     </ScrollView>
     <View style={s.navWrap}><View style={s.nav}>{tabs.map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} accessibilityLabel={item.name} onPress={() => navigate(item.key)} style={s.navButton}><View style={[s.navIcon, tab === item.key && s.navIconActive]}><Icon name={item.icon} color={tab === item.key ? colors.green : '#929B90'} size={21}/></View><Text style={[s.navLabel, tab === item.key && { color: colors.green, fontWeight: '700' }]}>{item.name}</Text></Pressable>)}</View></View>
   </KeyboardAvoidingView></SafeAreaView>;

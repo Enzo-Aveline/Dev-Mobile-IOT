@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { PrivacyNoticeButton } from './Privacy';
 import { colors } from './components/ui';
 import { configureApi, onUnauthorized } from './api';
 import { roomId, deviceId } from './config';
@@ -77,7 +78,7 @@ export function useAssociation() {
 }
 export function PairingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
   const [url, setUrl] = useState(process.env.EXPO_PUBLIC_ENROLLMENT_URL || ''); const [code, setCode] = useState('');
-  return <SafeAreaView style={s.page}><View style={s.card}><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>Associez ce téléphone à votre installation SmartRoom. Installez d’abord le certificat HTTPS fourni par votre PC et connectez-vous au même réseau.</Text>
+  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>Associez ce téléphone à votre installation SmartRoom. Installez d’abord le certificat HTTPS fourni par votre PC et connectez-vous au même réseau.</Text>
     <Text style={s.label}>Adresse du service HTTPS</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
     <Text style={s.label}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
     {!!association.error && <Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text>}

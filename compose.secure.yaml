@@ -22,6 +22,7 @@ services:
     user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
     entrypoint: [influxd]
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -37,6 +38,7 @@ services:
       - influx-config:/etc/influxdb2
       - ${SECURITY_DIR:-./.security}/influx:/tls:ro
       - ${SECURITY_DIR:-./.security}/public:/trust:ro
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=64m,mode=1777']
     networks: [database, administration]
     healthcheck:
       test: [CMD, curl, --fail, --silent, --cacert, /trust/https-ca.pem, https://localhost:8086/health]
@@ -52,6 +54,7 @@ services:
     user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
     init: true
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
     read_only: true
     tmpfs: ['/tmp:rw,noexec,nosuid,size=16m,mode=1777']
     cap_drop: [ALL]
@@ -62,6 +65,7 @@ services:
       API_PORT: 3001
       API_ALLOWED_ORIGINS: http://${SECURITY_HOST}:8081,http://localhost:8081,http://127.0.0.1:8081
       API_AUTH_REGISTRY: /registry/api-sessions.json
+      PRIVACY_STATE_FILE: /privacy/state.json
       TLS_KEY_FILE: /tls/https.key
       TLS_CERT_FILE: /tls/https.crt
       ENROLLMENT_PRINCIPAL: api-1
@@ -72,6 +76,7 @@ services:
       - ${SECURITY_DIR:-./.security}/public:/trust:ro
       - ${SECURITY_DIR:-./.security}/api:/tls:ro
       - ${SECURITY_DIR:-./.security}/registry:/registry:ro
+      - ${SECURITY_DIR:-./.security}/privacy:/privacy:ro
     networks: [app, database]
     depends_on:
       influxdb: {condition: service_healthy}
@@ -90,6 +95,7 @@ services:
     user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
     init: true
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
     read_only: true
     tmpfs: ['/tmp:rw,noexec,nosuid,size=16m,mode=1777']
     cap_drop: [ALL]
@@ -97,10 +103,17 @@ services:
     environment:
       <<: *backend-env
       COLLECTOR_HEALTH_PORT: 3002
+      PRIVACY_STATE_FILE: /privacy/state.json
+      PRIVACY_AUTH_REGISTRY: /registry/api-sessions.json
+      PRIVACY_TLS_KEY: /tls/https.key
+      PRIVACY_TLS_CERT: /tls/https.crt
       ENROLLMENT_PRINCIPAL: collector-1
       ENROLLMENT_CODE_FILE: /credentials/bootstrap-code
     volumes:
       - ${SECURITY_DIR:-./.security}/clients/collector:/credentials
+      - ${SECURITY_DIR:-./.security}/privacy:/privacy
+      - ${SECURITY_DIR:-./.security}/registry:/registry:ro
+      - ${SECURITY_DIR:-./.security}/collector:/tls:ro
       - ${SECURITY_DIR:-./.security}/public:/trust:ro
     networks: [app, database]
     depends_on:
@@ -112,10 +125,25 @@ services:
       timeout: 3s
       retries: 24
 
+  backup-retention:
+    build: {context: ., dockerfile: infra/security/Dockerfile}
+    command: [node, backup-retention.js]
+    user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
+    init: true
+    restart: unless-stopped
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
+    volumes:
+      - ${SECURITY_DIR:-./.security}/backups:/backups
+
   mobile:
     build: {context: ., dockerfile: infra/mobile.Dockerfile}
     init: true
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
     stdin_open: true
     tty: true
     cap_drop: [ALL]
@@ -129,6 +157,7 @@ services:
     ports: ['${SECURITY_BIND:-127.0.0.1}:8081:8081']
     volumes:
       - ./mobile:/app
+      - ./shared/privacy:/shared/privacy:ro
       - mobile-node-modules:/app/node_modules
       - expo-session:/home/node/.expo
     networks: [app]

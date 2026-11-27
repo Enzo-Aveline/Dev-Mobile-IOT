@@ -4,6 +4,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const { authorizeApi } = require('../shared/security-node/auth');
 const { providerFromEnv, mqttOptions, readServiceToken } = require('../shared/security-node/client');
+const { privacyBridge,exportQuery,exportPage,notice,minimumTime } = require('./privacy');
 const { InfluxDB } = require('@influxdata/influxdb-client');
 const { createAutomationBridge, validateSettings, ControlError } = require('./automation');
 
@@ -55,7 +56,7 @@ async function jsonBody(req) {
   throw new ControlError(400, 'invalid_json', 'Document JSON invalide.');
 }
 function createServer({ query, bucket = 'smartroom', now = () => Date.now(), automation = null,
-  room = 'room-1', allowedOrigins = [], tls = null, authRegistry = null }) {
+  room = 'room-1', privacy = null, allowedOrigins = [], tls = null, authRegistry = null }) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(bucket)) throw new Error('invalid bucket');
   if (authRegistry && !tls) throw new Error('Authenticated API requires HTTPS');
   const handler = async (req, res) => {
@@ -66,15 +67,37 @@ function createServer({ query, bucket = 'smartroom', now = () => Date.now(), aut
     if (origin && !allowedOrigins.includes(origin)) return send(403, { error: 'Origine non autorisée.' });
     if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, POST, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       return send(204, null);
     }
     const url = new URL(req.url, 'http://localhost');
-    if (authRegistry && !(url.pathname === '/health' && req.method === 'GET')) {
+    if (authRegistry && !(['/health','/api/v1/privacy/notice'].includes(url.pathname) && req.method === 'GET')) {
       const actor = authorizeApi(authRegistry,req.headers.authorization,now());
       if (!actor) return send(401, { error: 'Association requise ou expirée.', code: 'unauthorized' });
       if (actor.room !== room || (url.searchParams.has('room') && url.searchParams.get('room') !== actor.room)) return send(403, { error: 'Accès à cette pièce refusé.', code: 'forbidden' });
+    }
+    if (url.pathname === '/api/v1/privacy/notice' && req.method === 'GET') return send(200,notice);
+    if (url.pathname.startsWith('/api/v1/privacy')) {
+      if (!authRegistry || !privacy) return send(503,{error:'Gestion des données indisponible.'});
+      try {
+        if (url.pathname === '/api/v1/privacy/export' && req.method === 'GET') {
+          const p=parseQuery(url.searchParams,now());
+          const cutoff=minimumTime(privacy.policy(),now());
+          const start=new Date(Math.max(Date.parse(p.start),cutoff)).toISOString();
+          const rows=start >= p.end?[]:await query(exportQuery({bucket,room,start,end:p.end,cursor:url.searchParams.get('cursor')}));
+          return send(200,{...exportPage(rows),room,start,end:p.end,notice});
+        }
+        const routes={'/api/v1/privacy':'/privacy','/api/v1/privacy/recording':'/privacy/recording','/api/v1/privacy/history':'/privacy/history'};
+        const route=routes[url.pathname];
+        if (!route || !['GET','PATCH','DELETE'].includes(req.method)) return send(405,{error:'Opération inconnue.'});
+        if ((route==='/privacy' && req.method!=='GET') || (route.endsWith('/recording') && req.method!=='PATCH') || (route.endsWith('/history') && req.method!=='DELETE')) return send(405,{error:'Méthode refusée.'});
+        const body=req.method==='GET'?undefined:await jsonBody(req);
+        const result=await privacy.call(route,req.method,body,req.headers.authorization,room);
+        return send(result.status,result.data);
+      } catch(error) {
+        return send(error instanceof ControlError?error.status:503,{error:error instanceof ControlError?error.message:'Gestion des données temporairement indisponible.'});
+      }
     }
     if (url.pathname.startsWith('/api/v1/automation')) {
       if (!automation) return send(503, { error: 'Service de commande indisponible.', code: 'service_unavailable' });
@@ -108,6 +131,11 @@ function createServer({ query, bucket = 'smartroom', now = () => Date.now(), aut
     if (!['/api/v1/history', '/api/v1/state'].includes(url.pathname)) return send(404, { error: 'Not found' });
     let p;
     try { p = parseQuery(url.searchParams, now()); } catch (error) { return send(400, { error: error.message }); }
+    if (privacy) {
+      try { p.start=new Date(Math.max(Date.parse(p.start),minimumTime(privacy.policy(),now()))).toISOString(); }
+      catch { return send(503,{error:'Règles de confidentialité indisponibles.'}); }
+      if (p.start >= p.end) return send(200,url.pathname.endsWith('/state')?{metric:p.metric,room:p.room,latest:null,ageMs:null,freshness:'unknown'}:{metric:p.metric,room:p.room,start:p.start,end:p.end,truncated:false,points:[]});
+    }
     const def = series[p.metric];
     const lamp = def.lamp ? ` and r.lamp == "${def.lamp}"` : '';
     const flux = `from(bucket: "${bucket}") |> range(start: time(v: "${p.start}"), stop: time(v: "${p.end}")) |> filter(fn: (r) => r._measurement == "${def.measurement}" and r._field == "${def.field}" and r.room == "${p.room}"${lamp}) |> group() |> sort(columns: ["_time"], desc: true) |> limit(n: 5001)`;
@@ -142,6 +170,7 @@ if (require.main === module) {
     const automation={read:()=>current().read(),update:(revision,patch)=>current().update(revision,patch),mode:value=>current().mode(value)};
     const server=createServer({bucket:INFLUX_BUCKET,query:flux=>client.collectRows(flux),automation,
       room:process.env.ROOM_ID || 'room-1',allowedOrigins:(process.env.API_ALLOWED_ORIGINS || '').split(',').filter(Boolean),
+      privacy:secure?privacyBridge({url:'https://collector:3003',caFile:process.env.INFLUX_CA_FILE,stateFile:process.env.PRIVACY_STATE_FILE}):null,
       authRegistry:secure?process.env.API_AUTH_REGISTRY:null,
       tls:secure?{key:fs.readFileSync(process.env.TLS_KEY_FILE),cert:fs.readFileSync(process.env.TLS_CERT_FILE)}:null});
     server.listen(Number(API_PORT),API_HOST,()=>console.log(`SmartRoom ${secure?'HTTPS':'HTTP'} API listening on ${API_HOST}:${API_PORT}`));
