@@ -1,6 +1,7 @@
 'use strict';
 const http = require('node:http');
 const { InfluxDB } = require('@influxdata/influxdb-client');
+const { createAutomationBridge, validateSettings, ControlError } = require('./automation');
 
 const series = {
   temperature: { measurement: 'room_sensors', field: 'temperature' },
@@ -39,14 +40,60 @@ function parseQuery(params, now = Date.now()) {
   if (start >= end || end - start > MAX_RANGE || end > now + 60000) throw new Error('invalid date range (maximum 30 days)');
   return { metric, room, start: new Date(start).toISOString(), end: new Date(end).toISOString() };
 }
-function createServer({ query, bucket = 'smartroom', now = () => Date.now() }) {
+async function jsonBody(req) {
+  if (!req.headers['content-type']?.startsWith('application/json')) throw new ControlError(415, 'content_type', 'Un document JSON est attendu.');
+  let text = '';
+  for await (const chunk of req) {
+    text += chunk;
+    if (Buffer.byteLength(text) > 4096) throw new ControlError(413, 'body_too_large', 'Requête trop volumineuse.');
+  }
+  try { const value = JSON.parse(text); if (value && typeof value === 'object' && !Array.isArray(value)) return value; } catch {}
+  throw new ControlError(400, 'invalid_json', 'Document JSON invalide.');
+}
+function createServer({ query, bucket = 'smartroom', now = () => Date.now(), automation = null,
+  room = 'room-1', allowedOrigins = [] }) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(bucket)) throw new Error('invalid bucket');
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, body) => { res.writeHead(status); res.end(JSON.stringify(body)); };
-    if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
+    const origin = req.headers.origin;
+    if (origin && !allowedOrigins.includes(origin)) return send(403, { error: 'Origine non autorisée.' });
+    if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      return send(204, null);
+    }
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/v1/automation')) {
+      if (!automation) return send(503, { error: 'Service de commande indisponible.', code: 'service_unavailable' });
+      try {
+        if ((url.searchParams.get('room') || room) !== room) throw new ControlError(400, 'invalid_room', 'Pièce inconnue.');
+        let result;
+        if (url.pathname === '/api/v1/automation' && req.method === 'GET') result = await automation.read();
+        else if (url.pathname === '/api/v1/automation/settings' && req.method === 'PATCH') {
+          const body = await jsonBody(req);
+          if (Object.keys(body).some(k => !['expectedRevision','settings'].includes(k)) ||
+              !Number.isInteger(body.expectedRevision) || body.expectedRevision < 0 || body.expectedRevision >= 0xffffffff) throw new ControlError(400, 'invalid_revision', 'Une révision valide est requise.');
+          // First validate individual values; relationships with existing settings are checked after a fresh read.
+          validateSettings(body.settings, { absenceSeconds:300, manualSeconds:300, nightStart:1200, nightEnd:420,
+            lightThreshold:100000, lightHysteresis:0, comfort:30, eco:5, heatHysteresis:0.5, useLightSensor:true });
+          result = await automation.update(body.expectedRevision, body.settings);
+        } else if (url.pathname === '/api/v1/automation/mode' && req.method === 'POST') {
+          const body = await jsonBody(req);
+          if (Object.keys(body).length !== 1 || !['auto','manual'].includes(body.mode)) throw new ControlError(400, 'invalid_mode', 'Choisir auto ou manual.');
+          result = await automation.mode(body.mode);
+        } else return send(405, { error: 'Method not allowed' });
+        return send(200, result);
+      } catch (error) {
+        return send(error instanceof ControlError ? error.status : 503, {
+          validated: error.code === 'confirmation_timeout', confirmed: false,
+          error: error instanceof ControlError ? error.message : 'Service de commande indisponible.', code: error.code || 'service_unavailable',
+        });
+      }
+    }
+    if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
     if (url.pathname === '/health') return send(200, { status: 'ok' });
     if (!['/api/v1/history', '/api/v1/state'].includes(url.pathname)) return send(404, { error: 'Not found' });
     let p;
@@ -72,7 +119,11 @@ if (require.main === module) {
   const { INFLUX_TOKEN, INFLUX_URL = 'http://127.0.0.1:8086', INFLUX_ORG = 'smartroom', INFLUX_BUCKET = 'smartroom', API_HOST = '127.0.0.1', API_PORT = '3001' } = process.env;
   if (!INFLUX_TOKEN) { console.error('INFLUX_TOKEN is required'); process.exit(1); }
   const client = new InfluxDB({ url: INFLUX_URL, token: INFLUX_TOKEN }).getQueryApi(INFLUX_ORG);
-  const server = createServer({ bucket: INFLUX_BUCKET, query: flux => client.collectRows(flux) });
+  const automation = createAutomationBridge({ url: process.env.MQTT_URL || 'wss://broker.emqx.io:8084/mqtt',
+    prefix: process.env.MQTT_TOPIC_PREFIX || 'smartroom/demo-7e4c918b', room: process.env.ROOM_ID || 'room-1', device: process.env.DEVICE_ID || 'esp32-1' });
+  const server = createServer({ bucket: INFLUX_BUCKET, query: flux => client.collectRows(flux), automation,
+    room: process.env.ROOM_ID || 'room-1', allowedOrigins: (process.env.API_ALLOWED_ORIGINS || '').split(',').filter(Boolean) });
   server.listen(Number(API_PORT), API_HOST, () => console.log(`SmartRoom API listening on ${API_HOST}:${API_PORT}`));
+  for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => { automation.close(); server.close(); });
 }
 module.exports = { createServer, parseQuery };

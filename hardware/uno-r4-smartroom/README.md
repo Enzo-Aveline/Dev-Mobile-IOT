@@ -18,6 +18,8 @@ task arduino:smartroom:setup
 
 Cela installe DHT sensor library 1.4.6, Adafruit Unified Sensor 1.1.15, PubSubClient 2.8 et ArduinoJson 7.4.2. Le fichier `config.local.h` est créé avec des permissions privées, sans écraser une configuration existante. Il est exclu de Git et du contexte Docker.
 
+Sous Linux, si le port USB est inaccessible après un branchement, exécuter une fois `task arduino:permissions` dans le terminal. Le script installe une règle udev limitée au numéro de série de l'Arduino connectée et au compte utilisateur courant ; le mot de passe administrateur reste dans le terminal. L'accès est appliqué immédiatement et conservé aux prochains branchements. La règle est enregistrée dans `/etc/udev/rules.d/99-smartroom-arduino.rules` ; supprimer ce fichier et recharger les règles udev permet de retirer cet accès.
+
 Ouvrir [config.local.h](config.local.h) sur le PC et remplir :
 
 ```cpp
@@ -180,3 +182,58 @@ Le firmware avec DHT11/PIR/LDR et automatisation compile et a été chargé sur 
 - [Client TLS officiel et certificats du firmware](https://github.com/arduino/ArduinoCore-renesas/blob/main/libraries/WiFiS3/examples/WiFiWebClientSSL/WiFiWebClientSSL.ino)
 - [Manuel UNO R4 WiFi : broches, ADC et limites électriques](https://docs.arduino.cc/tutorials/uno-r4-wifi/cheat-sheet/)
 - [Bibliothèque DHT Adafruit](https://github.com/adafruit/DHT-sensor-library)
+
+## Diagnostic de détections PIR répétées — 27 novembre 2026
+
+**État actuel : non résolu.** Le repos et le retour en absence ont été observés sur un test limité, mais les impulsions ont ensuite repris et un état frais `occupied=true` est confirmé par l’API. Ne pas considérer le réglage antihoraire comme une correction validée dans la durée.
+
+Les messages USB et MQTT montrent des impulsions `motion=true` répétées. Chacune relance le délai d'absence, réglé par l'utilisateur à **60 secondes** : l'état « occupé » persiste donc tant que ces détections reviennent avant ce délai. La cause des déclenchements reste à identifier ; le délai d'absence n'a pas été raccourci pour les masquer.
+
+Le firmware publie maintenant `adcRaw` dans `sensors/presence` et écrit `PIR transition raw=… uptimeMs=…` sur USB. Après la stabilisation initiale, il écrit également toutes les 5 s `PIR sample raw=… motion=… occupied=… uptimeMs=…`, même sans connexion Wi-Fi. Cela permet de distinguer un signal stable d'une absence de transmission. Pour `occupied`, −1 signifie inconnu, 0 libre, 1 occupé. La lecture ADC est signée ; les codes négatifs, supérieurs à 4095 ou entre les deux seuils sont ignorés. Une entrée invalide n'est pas convertie en absence. Les règles de péremption existantes continuent à s'appliquer.
+
+### Essais matériels
+
+- Le câble USB de remplacement a rétabli le port `/dev/ttyACM0`. L'accès Linux a été rétabli par ACL et le diagnostic a été téléversé avec succès. Les erreurs antérieures `broken pipe` / `No device found` ne bloquent plus ce relevé.
+- La disposition visible sur la photo correspond à la [notice HC-SR501 Joy-IT](https://joy-it.net/files/files/Produkte/SEN-HC-SR501/SEN-HC-SR501_Anleitung_2024-04-16.pdf) : dans cette orientation, sensibilité près du cavalier jaune (vis du haut), durée de maintien sur la vis du bas. L'utilisateur a confirmé TIME au minimum et une réduction progressive de sensibilité, puis un redémarrage. Vérifier l'orientation et le sens pour une autre variante du module.
+- Après stabilisation, le niveau bas mesuré est de 6 à 11 points ADC et le niveau haut d'environ 2 920 à 2 950 points sur 4 095. Le signal revient généralement au niveau bas après environ une seconde. Il s'agit donc de niveaux électriques hauts répétés, pas seulement d'un ancien état affiché par l'app.
+- Un essai de qualification continue du niveau haut pendant 200 ms confirme que les impulsions persistent plus longtemps. Il n'a pas supprimé le phénomène ; ce délai bloquant expérimental a été retiré du programme normal.
+- Pendant un essai local de 85 secondes avec les reconnexions réseau suspendues et un appel à `WiFi.end()`, 11 transitions hautes ont encore été observées. Cet essai n'a pas éliminé les déclenchements et ne suffit pas à établir une cause radio.
+
+La version normale conserve la connexion Wi-Fi/MQTT et les automatismes. Les commandes USB expérimentales de coupure radio ont été retirées. La compilation avec le relevé périodique USB utilise 110 824 octets de programme et 8 880 octets de RAM. `task automation:test` valide notamment le retour en absence après une minute sans mouvement et la reprise d'occupation à une nouvelle détection.
+
+Les réglages persistants de l'utilisateur sont préservés : révision 12, absence 60 s, priorité manuelle 300 s, confort 30 °C, éco 16 °C, LDR activée. La validation physique « mouvement volontaire puis absence » reste en attente tant que les impulsions répétées ne sont pas expliquées.
+
+### Reprise avec dôme couvert
+
+Les premiers relevés étaient inexploitables : aucun octet USB reçu et téléversement bloqué au reset (`broken pipe`). Le double RESET seul n'a pas suffi. Une coupure complète de l'alimentation USB a rétabli la communication. Le port recréé avait perdu l'ACL temporaire ; l'utilisateur a exécuté `task arduino:permissions`. La règle installée dans `/etc/udev/rules.d/99-smartroom-arduino.rules` attribue désormais l'accès uniquement à cette Arduino et à cet utilisateur. Le retour des mesures DHT/LDR et les téléversements ont été constatés après cette opération.
+
+L'utilisateur a confirmé que le dôme restait entièrement couvert et immobile pendant les deux relevés suivants :
+
+| Programme chargé | Observation pendant environ 125 s | Résultat |
+| --- | --- | --- |
+| SmartRoom normal, Wi-Fi en recherche de réseau | 6 transitions hautes, retours bas après environ 1–2 s ; ADC haut 2 947–2 949, bas 9–10 | Les détections répétées relancent les 60 s d'absence. |
+| Diagnostic minimal, lecture A0 seule ; `WiFi.disconnect()` / `WiFi.end()` au démarrage, aucune reconnexion ; aucune lecture DHT/LDR, matrice non initialisée | 3 impulsions hautes d'environ 1,1 s ; ADC haut 2 934–2 938, bas 0–3 | Le phénomène persiste sans les autres fonctions de SmartRoom. |
+
+Ces essais ne permettent pas d'attribuer une panne au module : il reste à vérifier visuellement l'occultation, le placement et le câblage, puis le réglage matériel de sensibilité. Aucun état « libre » n'a été forcé pour masquer les signaux.
+
+Le diagnostic minimal a été retiré et **le programme SmartRoom normal a été rechargé avec succès** (110 672 octets envoyés). La dernière liaison Wi-Fi cherche toujours le partage de connexion ; le PC a aussi changé de réseau, alors que ses conteneurs utilisent encore l'ancienne IP LAN. La validation physique « mouvement volontaire puis absence », ainsi que la reprise complète de la liaison mobile, restent à réaliser.
+
+### Comparaison des extrémités du réglage de sensibilité
+
+Avec la vis près du cavalier jaune en butée dans le sens horaire, vue de face (réglage confirmé par l'utilisateur) et le dôme toujours couvert, le programme normal a enregistré **8 impulsions hautes en 130 s**, avec des retours bas après environ 1,1 s (une impulsion proche de 2 s pendant une tentative Wi-Fi). Aucun intervalle d'une minute sans nouveau signal haut n'a été observé. Ce réglage ne résout donc pas l'occupation persistante. Un essai de la même vis en butée dans le sens antihoraire a été demandé pour comparer les deux extrémités sur ce module, sans supposer le sens de sensibilité à partir d'une autre variante.
+
+En butée **antihoraire**, vue de face, un relevé de 140 s du programme normal avec le dôme couvert n'a montré **aucune transition haute**. Les 21 relevés périodiques valides indiquent `motion=0`, ADC 9–11 ; après la stabilisation du démarrage et une minute sans mouvement, `occupied=0` a été confirmé sur 9 relevés. Ce résultat valide le repos dans ces conditions, sans encore valider la détection d'une main ni le fonctionnement dôme découvert avec Wi-Fi/MQTT reconnecté. Un test « découvrir, passer la main, recouvrir, attendre une minute » est prêt avec enregistrement USB continu.
+
+### Validation locale après réglage antihoraire
+
+Le test physique demandé a été enregistré sans interruption : l'utilisateur a découvert le dôme, passé la main pendant cinq secondes, puis recouvert le capteur. Avant ce geste, le signal est resté bas et la pièce libre pendant plus de trois minutes. Des impulsions hautes ont été enregistrées pendant la manipulation (`motion=true`, ADC proche de 2 950), avec passage en `occupied=1` et allumage du C de chauffage. Après le dernier retour bas, aucun nouveau mouvement n'a été relevé : le C s'est éteint après environ 60 s et le premier relevé périodique `occupied=0` est arrivé 60,6 s après le retour bas. L'état libre s'est maintenu sur les relevés suivants. Le réglage antihoraire, vu face à la tête de la vis près du cavalier jaune, est conservé ; le délai logiciel d'absence reste 60 s.
+
+La détection et le retour en absence sont donc validés **localement, avec le dôme recouvert après le passage de la main**. L'essai avec dôme découvert dans la zone d'installation et la reconnexion Wi-Fi/MQTT restent à vérifier avant une validation complète dans l'application.
+
+### Reprise des détections après le test local
+
+L'utilisateur signale de nouveau une occupation continue, dôme toujours couvert. Une lecture fraîche de `/api/v1/automation` répond 200 avec `confirmed=true`, `occupied=true`, révision 12 et délai d'absence 60 s : il ne s'agit donc pas seulement d'un affichage ancien. Le relevé USB continu montre des détections après le retour libre (deux impulsions, nouveau retour libre, puis une série d'impulsions), puis la reconnexion Wi-Fi et MQTT. Les détections avaient repris avant la connexion effective ; cette chronologie ne suffit pas à attribuer leur cause au Wi-Fi. Un nouveau relevé USB confirme encore des impulsions d'environ une seconde avec ADC haut proche de 2 950 et bas proche de 10. La validation locale précédente ne prouve donc pas une correction durable.
+
+Le programme normal reste chargé, sans forcer l'absence ni modifier les réglages de l'utilisateur. La prochaine vérification doit montrer le montage et la manière dont le dôme est occulté avant de poursuivre les réglages ou de conclure à un défaut du module.
+
+L'utilisateur précise ensuite que le capteur est actuellement découvert. L'instant où il a retiré la couverture n'est pas connu : les impulsions ultérieures ne peuvent donc pas être qualifiées de faux déclenchements uniquement d'après ces relevés. L'état frais occupé reste confirmé et cohérent avec des mouvements détectés. Une nouvelle mesure contrôlée est préparée, avec consigne explicite de garder le dôme couvert jusqu'au signal de fin ; aucune nouvelle modification des potentiomètres ou des règles logicielles n'est effectuée.

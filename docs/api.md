@@ -1,6 +1,6 @@
 # Tâche 12 — API et historique mobile
 
-L'API Node.js lit InfluxDB OSS 2 ; le jeton reste côté serveur. Les dates retournées sont les dates de réception par le collecteur. Version des routes : `/api/v1`. L'API est limitée à la lecture ; le contrat de réglages MQTT est disponible et sa passerelle HTTP reste dans la tâche 17.
+L'API Node.js lit InfluxDB OSS 2 ; le jeton reste côté serveur. Les dates retournées sont les dates de réception par le collecteur. Version des routes : `/api/v1`. Les routes historiques restent en lecture ; la [tâche 17](mobile-17.md) ajoute lecture et écriture des réglages via MQTT, avec confirmation par l’objet.
 
 ## Démarrer
 
@@ -34,8 +34,12 @@ Le graphique du mobile affiche une courbe de température ou d'humidité sur une
 
 ## Reste à faire
 
-Les réglages sont validés, persistés et confirmés par MQTT dans la [tâche 16](automatisation-16.md). Leur passerelle HTTP et les écrans de réglage restent dans la tâche 17. Tester l'historique sur un téléphone physique ; les tests automatisés se lancent avec `npm --prefix api test`.
+Les réglages sont validés, persistés et confirmés par MQTT dans la [tâche 16](automatisation-16.md). Leur passerelle HTTP et les écrans de réglage sont [implémentés dans la tâche 17](mobile-17.md). Tester l'historique sur un téléphone physique ; les tests automatisés se lancent avec `npm --prefix api test`.
 
 ## Métriques de l’automatisation (tâche 16)
 
-Les routes de lecture acceptent aussi `heating`, `setpoint`, `setpoint_valid`, `occupied`, `occupied_valid`, `mode`, `lighting_reason`, `heating_reason`, `clock_valid` et `config_revision`, issus de `room_automation`. Les décisions sont publiées toutes les cinq secondes ; leur fraîcheur devient `stale` après vingt secondes. `occupied_valid` et `setpoint_valid` doivent être lus avec leur valeur : une valeur devenue inconnue ne produit pas de faux zéro et une ancienne valeur peut rester dans la base. Ces nouvelles données ne sont pas encore affichées par les écrans mobiles de la tâche 17.
+Les routes de lecture acceptent aussi `heating`, `setpoint`, `setpoint_valid`, `occupied`, `occupied_valid`, `mode`, `lighting_reason`, `heating_reason`, `clock_valid` et `config_revision`, issus de `room_automation`. Les décisions sont publiées toutes les cinq secondes ; leur fraîcheur devient `stale` après vingt secondes. `occupied_valid` et `setpoint_valid` doivent être lus avec leur valeur : une valeur devenue inconnue ne produit pas de faux zéro et une ancienne valeur peut rester dans la base. La [nouvelle application](mobile-17.md) reçoit aussi directement les décisions fraîches par MQTT et présente mode, chauffage, occupation et causes.
+
+## Réglages et modes
+
+`GET /api/v1/automation`, `PATCH /api/v1/automation/settings` et `POST /api/v1/automation/mode` effectuent un échange MQTT avec la carte, indépendamment d’InfluxDB. Un succès attend un ACK corrélé et une configuration/un état cohérent. Voir [contrats, limites et erreurs de la tâche 17](mobile-17.md). L’API accepte uniquement les réglages de la pièce configurée et des corps JSON limités à 4 Kio.

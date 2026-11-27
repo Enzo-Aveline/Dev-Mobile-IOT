@@ -20,10 +20,18 @@ services:
     command: ["node", "server.js"]
     init: true
     restart: unless-stopped
+    dns:
+      - ${SMARTROOM_DNS_PRIMARY:-1.1.1.1}
+      - ${SMARTROOM_DNS_SECONDARY:-8.8.8.8}
     environment:
       <<: *influx-env
       API_HOST: 0.0.0.0
       API_PORT: 3001
+      API_ALLOWED_ORIGINS: http://${SMARTROOM_LAN_IP}:8081,http://localhost:8081,http://127.0.0.1:8081
+      MQTT_URL: ${MQTT_URL:-wss://broker.emqx.io:8084/mqtt}
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-smartroom/demo-7e4c918b}
+      ROOM_ID: ${ROOM_ID:-room-1}
+      DEVICE_ID: ${DEVICE_ID:-esp32-1}
     ports:
       - '${SMARTROOM_LAN_IP:?Run task setup}:3001:3001'
     depends_on:

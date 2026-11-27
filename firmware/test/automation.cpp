@@ -23,6 +23,12 @@ static void command(AutomationProtocol& p,const std::string& json,uint32_t now=1
   assert(p.command("automation/config/set",reinterpret_cast<const uint8_t*>(json.data()),json.size(),now));
 }
 int main() {
+  AutomationCore rejected; rejected.settings.absenceSeconds=60;
+  sensors(rejected,100,false);
+  sensors(rejected,60100,false);
+  assert(rejected.evaluate(60100,720).occupied==0);
+  sensors(rejected,60300,true);assert(rejected.evaluate(60300,720).occupied==1);
+  std::puts("PASS one-minute absence and new motion detection");
   // Known divider: 50 kOhm LDR at 10 lux over 10 kOhm fixed gives ADC 50/300.
   assert(std::fabs(dividerLux(50,300,10000,50000,0.7f)-10) < 0.001f);
   assert(dividerLux(100,300,10000,50000,0.7f) > dividerLux(50,300,10000,50000,0.7f));

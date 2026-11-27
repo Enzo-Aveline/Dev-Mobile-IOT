@@ -100,6 +100,12 @@ tasks:
     cmds:
       - arduino-cli monitor --port "${ARDUINO_PORT:-/dev/ttyACM0}" --config baudrate=115200
 
+  arduino:permissions:
+    desc: Autorise durablement l'accès USB à l'Arduino branchée (sudo dans le terminal)
+    interactive: true
+    cmds:
+      - bash scripts/arduino-access.sh
+
   arduino:smartroom:setup:
     desc: Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée
     cmds:

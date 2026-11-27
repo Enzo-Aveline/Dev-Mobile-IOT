@@ -1,6 +1,6 @@
 # SmartRoom
 
-Application mobile, ESP32 simulé ou Arduino UNO R4 WiFi physique, et historique MQTT/InfluxDB. La version physique utilise DHT11, PIR et la matrice intégrée pour les trois indicateurs **G** (grande lampe), **P** (petite lampe) et **C** (chauffage) : voir [le branchement et les commandes Arduino](hardware/uno-r4-smartroom/README.md). Le circuit simulé inclut PIR, LDR, deux lampes et un voyant de chauffage : voir [les nouveaux capteurs](docs/capteurs-15.md). Le moteur automatique présence/lumière/heure et les réglages MQTT persistants sont disponibles sur les deux cartes : [automatisation et commandes](docs/automatisation-16.md). Les écrans de réglages mobiles restent dans la tâche 17.
+Application mobile, ESP32 simulé ou Arduino UNO R4 WiFi physique, et historique MQTT/InfluxDB. La version physique utilise DHT11, PIR et la matrice intégrée pour les trois indicateurs **G** (grande lampe), **P** (petite lampe) et **C** (chauffage) : voir [le branchement et les commandes Arduino](hardware/uno-r4-smartroom/README.md). Le circuit simulé inclut PIR, LDR, deux lampes et un voyant de chauffage : voir [les nouveaux capteurs](docs/capteurs-15.md). Le moteur automatique présence/lumière/heure et les réglages MQTT persistants sont disponibles sur les deux cartes : [automatisation et commandes](docs/automatisation-16.md). L’application a été entièrement repensée pour gérer une pièce, avec commandes, activité et réglages confirmés : [tâche 17](docs/mobile-17.md).
 
 Projet pédagogique React Native / IoT.
 
@@ -55,7 +55,7 @@ npm start
 
 Scanner le QR code avec Expo Go, téléphone et ordinateur sur le même réseau. Si le réseau bloque la connexion, essayer `npx expo start --tunnel` (installation du tunnel proposée par Expo). Si Expo Go ne prend pas en charge le SDK installé, utiliser un development build compatible.
 
-Attendu : écran SmartRoom avec les deux lampes, température/humidité, alerte et historique. Le diagnostic permet un test d'échange avec Wokwi. En mode manuel, l'API et le collecteur doivent être lancés séparément pour l'historique.
+Attendu : les onglets Pièce, Activité et Réglages, avec deux lampes, chauffage, capteurs et automatisation. Les réglages sont validés par l’API puis confirmés par la carte. Le diagnostic, dans Réglages → Connexion, permet un test d’échange avec la carte. En mode manuel, l'API et le collecteur doivent être lancés séparément pour l'historique.
 
 Vérifications :
 

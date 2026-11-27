@@ -57,6 +57,9 @@ unsigned long lastMqttAttempt = 0;
 unsigned long lastStatusLog = 0;
 unsigned long lastPresencePoll = 0;
 unsigned long lastPresencePublish = 0;
+unsigned long lastPresenceInvalidLog = 0;
+unsigned long lastPresenceStatusLog = 0;
+int lastPresenceRaw = -1;
 bool wifiAttempted = false;
 bool mqttAttempted = false;
 bool wifiWasConnected = false;
@@ -245,10 +248,17 @@ void pollPresence() {
   if (millis() - lastPresencePoll < 100) return;
   lastPresencePoll = millis();
 #if SMARTROOM_PIR_ANALOG_INPUT
-  const unsigned int raw = analogRead(SMARTROOM_PIR_PIN);
+  const int raw = analogRead(SMARTROOM_PIR_PIN);
+  lastPresenceRaw = raw;
   // Niveau 3,3 V correctement reconnu sur l'ADC 5 V de l'UNO R4.
   // Une tension intermédiaire ne produit pas de nouvel état de présence.
-  if (raw > SMARTROOM_PIR_LOW_RAW && raw < SMARTROOM_PIR_HIGH_RAW) return;
+  if (raw < 0 || raw > 4095 || (raw > SMARTROOM_PIR_LOW_RAW && raw < SMARTROOM_PIR_HIGH_RAW)) {
+    if (millis() - lastPresenceInvalidLog >= SAMPLE_MS) {
+      lastPresenceInvalidLog = millis();
+      Serial.print("PIR entree invalide/indeterminee raw="); Serial.println(raw);
+    }
+    return;
+  }
   const bool currentMotion = raw >= SMARTROOM_PIR_HIGH_RAW;
 #else
   const bool currentMotion = digitalRead(SMARTROOM_PIR_PIN) == HIGH;
@@ -259,11 +269,28 @@ void pollPresence() {
     presencePending = true;
     Serial.print("PIR motion=");
     Serial.println(motion ? "true" : "false");
+#if SMARTROOM_PIR_ANALOG_INPUT
+    Serial.print("PIR transition raw="); Serial.print(lastPresenceRaw);
+    Serial.print(" uptimeMs="); Serial.println(millis());
+#endif
+  }
+  if (millis() - lastPresenceStatusLog >= SAMPLE_MS) {
+    lastPresenceStatusLog = millis();
+    Serial.print("PIR sample");
+#if SMARTROOM_PIR_ANALOG_INPUT
+    Serial.print(" raw="); Serial.print(lastPresenceRaw);
+#endif
+    Serial.print(" motion="); Serial.print(motion ? 1 : 0);
+    Serial.print(" occupied="); Serial.print(static_cast<int>(automation.core.output.occupied));
+    Serial.print(" uptimeMs="); Serial.println(millis());
   }
   if (mqtt.connected() && (presencePending || millis() - lastPresencePublish >= SAMPLE_MS)) {
     JsonDocument doc;
     metadata(doc);
     doc["motion"] = motion;
+#if SMARTROOM_PIR_ANALOG_INPUT
+    doc["adcRaw"] = lastPresenceRaw;
+#endif
     presencePending = !publishJson(presenceTopic, doc);
     lastPresencePublish = millis();
   }
