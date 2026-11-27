@@ -65,6 +65,7 @@ class SecureAssociation {
     https.stop();return response.length()==(unsigned)length;
   }
 public:
+  uint32_t issuerEpoch = 0;
   String brokerHost,username,password,ca;
   uint16_t brokerPort=0;
   void begin() {
@@ -105,6 +106,7 @@ public:
     const int port=d["mqtt"]["port"]|0;const uint32_t seconds=d["expiresIn"]|0;
     if(d["version"]!=1||d["client"]["id"]!="arduino-1"||d["client"]["role"]!="device"||d["client"]["room"]!=SMARTROOM_ROOM_ID||d["client"]["device"]!=SMARTROOM_DEVICE_ID||d["client"]["prefix"]!=SMARTROOM_TOPIC_PREFIX||host.length()==0||host.length()>253||port<1||port>65535||user.length()<1||user.length()>96||d["mqtt"]["clientId"]!=user||!token(pass)||!token(refresh)||seconds<120||seconds>3600||!root.startsWith("-----BEGIN CERTIFICATE-----")||root.indexOf("PRIVATE KEY")>=0){Serial.println("Association : identite ou parametres invalides");return false;}
     if(!save(refresh)){lifetime=0;refreshToken="";Serial.println("Association : stockage EEPROM impossible, nouveau code requis");return false;}
+    issuerEpoch = static_cast<uint32_t>(d["expiresAt"].as<double>() / 1000.0) - seconds;
     refreshToken=refresh;brokerHost=host;brokerPort=port;username=user;password=pass;ca=root;issuedAt=millis();lifetime=seconds*1000UL;
     Serial.println("Association HTTPS valide ; identifiants temporaires renouveles");return true;
   }

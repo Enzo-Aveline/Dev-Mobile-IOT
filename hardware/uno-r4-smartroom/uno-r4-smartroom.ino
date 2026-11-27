@@ -7,6 +7,7 @@
 #include <WiFiSSLClient.h>
 #include <RTC.h>
 #include <AutomationProtocol.h>
+#include <SensorHistory.h>
 #include "automation_storage.h"
 #include "ldr_sensor.h"
 #include <cmath>
@@ -50,6 +51,10 @@ const String smallStateTopic = prefix + "/lamp/small/state";
 const String heatingSetTopic = prefix + "/heating/set";
 const String heatingStateTopic = prefix + "/heating/state";
 String clientId;
+smartroom::SensorHistory history;
+const String historyTopic = prefix + "/history/sample";
+const String historyAck = prefix + "/history/ack";
+uint32_t historyEpoch = 0, historySyncTick = 0;
 
 constexpr unsigned long SAMPLE_MS = 5000;
 unsigned long lastSample = 0;
@@ -67,6 +72,7 @@ bool wifiWasConnected = false;
 bool mqttWasConnected = false;
 bool motion = false;
 bool pirReady = false;
+bool presenceSampleValid = false;
 bool presencePending = true;
 bool largeStatePending = true;
 bool smallStatePending = true;
@@ -94,6 +100,7 @@ void syncClock() {
   RTCTime t(static_cast<time_t>(epoch));
   if (RTC.setTime(t)) {
     rtcSynchronized = true;
+    historyEpoch = epoch; historySyncTick = millis();
     Serial.println("Horloge UTC synchronisee ; horaires Europe/Paris actifs, RTC autonome hors ligne");
   }
 }
@@ -209,6 +216,7 @@ void publishControl() {
 void onMessage(char* topic, byte* payload, unsigned int length) {
   if (length == 0 || length > 1024) return;
   const String incoming(topic);
+  if (incoming == historyAck) { history.confirm(payload,length); return; }
   if (incoming == pingTopic) {
     if (length > 100) return;
     mqtt.publish(ackTopic.c_str(), payload, length, false);
@@ -254,6 +262,7 @@ void pollPresence() {
   // Niveau 3,3 V correctement reconnu sur l'ADC 5 V de l'UNO R4.
   // Une tension intermédiaire ne produit pas de nouvel état de présence.
   if (raw < 0 || raw > 4095 || (raw > SMARTROOM_PIR_LOW_RAW && raw < SMARTROOM_PIR_HIGH_RAW)) {
+    presenceSampleValid = false;
     if (millis() - lastPresenceInvalidLog >= SAMPLE_MS) {
       lastPresenceInvalidLog = millis();
       Serial.print("PIR entree invalide/indeterminee raw="); Serial.println(raw);
@@ -264,9 +273,13 @@ void pollPresence() {
 #else
   const bool currentMotion = digitalRead(SMARTROOM_PIR_PIN) == HIGH;
 #endif
+  presenceSampleValid = true;
   automation.core.sampleMotion(currentMotion,millis());
   if (currentMotion != motion) {
     motion = currentMotion;
+    smartroom::HistorySample transition;
+    transition.tick = millis(); transition.motion = motion;
+    history.add(transition);
     presencePending = true;
     Serial.print("PIR motion=");
     Serial.println(motion ? "true" : "false");
@@ -288,6 +301,7 @@ void pollPresence() {
   if (mqtt.connected() && (presencePending || millis() - lastPresencePublish >= SAMPLE_MS)) {
     JsonDocument doc;
     metadata(doc);
+    doc["bufferedHistory"] = true;
     doc["motion"] = motion;
 #if SMARTROOM_PIR_ANALOG_INPUT
     doc["adcRaw"] = lastPresenceRaw;
@@ -299,6 +313,13 @@ void pollPresence() {
 }
 
 void sampleSensors() {
+  smartroom::HistorySample sample;
+  sample.tick = millis();
+  sample.periodic = true;
+  sample.large = largeOn; sample.small = smallOn; sample.heating = heatingOn;
+#if SMARTROOM_HAS_PIR
+  if (pirReady && presenceSampleValid) sample.motion = motion;
+#endif
 #if SMARTROOM_DHT_TYPE != 0
   const float temperature = dht.readTemperature();
   const float humidity = dht.readHumidity();
@@ -310,6 +331,8 @@ void sampleSensors() {
     Serial.print(" C humidity=");
     Serial.println(humidity, 1);
     JsonDocument doc;
+    sample.temperature = temperature; sample.humidity = humidity;
+    doc["bufferedHistory"] = true;
     doc["temperature"] = temperature;
     doc["humidity"] = humidity;
     publishJson(sensorTopic, doc);
@@ -328,6 +351,8 @@ void sampleSensors() {
   JsonDocument doc;
   metadata(doc);
   doc["adcRaw"] = raw;
+  sample.lightPresent = true; sample.lux = valid ? lux : NAN;
+  doc["bufferedHistory"] = true;
   doc["conversion"] = "uno-r4-divider-v2";
   doc["estimated"] = true;
   doc["valid"] = valid;
@@ -336,6 +361,7 @@ void sampleSensors() {
   if (valid) doc["lux"] = lux; else doc["lux"] = nullptr;
   publishJson(lightTopic, doc);
 #endif
+  history.add(sample);
 }
 
 bool networkReady() {
@@ -377,6 +403,9 @@ bool networkReady() {
 
 void maintainMqtt() {
   if (association.maintain()) {
+    if (association.issuerEpoch >= 1704067200UL) {
+      historyEpoch = association.issuerEpoch; historySyncTick = millis();
+    }
     mqtt.disconnect(); transport.stop(); mqttWasConnected=false; mqttAttempted=false;
     transport.setCACert(association.ca.c_str());
     mqtt.setServer(association.brokerHost.c_str(),association.brokerPort);
@@ -403,7 +432,7 @@ void maintainMqtt() {
     Serial.println("Verifier Internet, port 8883 et firmware/certificats WiFiS3");
     return;
   }
-  const bool subscribed = mqtt.subscribe(pingTopic.c_str(), 1) &&
+  const bool subscribed = mqtt.subscribe(historyAck.c_str(),1) && mqtt.subscribe(pingTopic.c_str(), 1) &&
                           mqtt.subscribe(largeSetTopic.c_str(), 1) &&
                           mqtt.subscribe(smallSetTopic.c_str(), 1) &&
                           mqtt.subscribe(heatingSetTopic.c_str(), 1) &&
@@ -489,5 +518,6 @@ void loop() {
     sampleSensors();
     applyAutomation(true);
   }
+  if (historyEpoch) history.send(mqtt,historyTopic,historyEpoch + uint32_t(millis()-historySyncTick)/1000);
   delay(1);
 }

@@ -75,7 +75,7 @@ if(require.main===module) {
   const base=process.env.SECURITY_DIR||'/security';
   const config=JSON.parse(fs.readFileSync(path.join(base,'private/service.json'),'utf8'));
   const ca=fs.readFileSync(path.join(base,'public/broker-ca.pem'),'utf8');
-  const broker=new BrokerControl({...config.broker,ca});
+  const broker=new BrokerControl({...config.broker,ca,principals:config.principals});
   const state=new EnrollmentState({file:path.join(base,'private/state.json'),registry:path.join(base,'registry/api-sessions.json'),
     principals:config.principals,endpoints:config.endpoints,ca,broker,accessSeconds:config.accessSeconds||900});
   const server=createServer({state,ready:()=>broker.ready,allowedOrigins:config.allowedOrigins,

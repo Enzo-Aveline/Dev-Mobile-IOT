@@ -7,6 +7,7 @@
 #include <time.h>
 #include "light_sensor.h"
 #include <AutomationProtocol.h>
+#include <SensorHistory.h>
 #include "automation_storage.h"
 
 void publishControl();
@@ -21,6 +22,10 @@ constexpr char MQTT_HOST[] = "broker.emqx.io";
 constexpr uint16_t MQTT_PORT = 8883;
 constexpr char TOPIC_PREFIX[] = "smartroom/demo-7e4c918b";
 const String prefix = TOPIC_PREFIX;
+smartroom::SensorHistory history;
+const String historyTopic = prefix + "/history/sample";
+const String historyAck = prefix + "/history/ack";
+float sampledLux = NAN;
 smartroom::AutomationProtocol automation(true,saveAutomationSettings);
 const char ROOT_CA[] = R"PEM(-----BEGIN CERTIFICATE-----
 MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh
@@ -205,6 +210,7 @@ void publishPresence() {
   if (!mqtt.connected()) return;
   JsonDocument doc;
   telemetryMetadata(doc);
+  doc["bufferedHistory"] = true;
   doc["motion"] = digitalRead(PIR_PIN) == HIGH;
   char payload[192];
   serializeJson(doc, payload, sizeof(payload));
@@ -220,10 +226,12 @@ void publishLight() {
   const float lux = LIGHT_WOKWI_MODEL ? lightLuxFromAdc(raw) : lightLuxFromMillivolts(calibratedMillivolts);
   Serial.printf("Light: raw=%u mV=%.1f calibrated_mV=%u lux=%.1f valid=%s\n",
                 raw, millivolts, calibratedMillivolts, lux, isfinite(lux) ? "true" : "false");
+  sampledLux = lux;
   automation.core.sampleLight(lux,isfinite(lux),millis());
   if (!mqtt.connected()) return;
   JsonDocument doc;
   telemetryMetadata(doc);
+  doc["bufferedHistory"] = true;
   doc["millivolts"] = millivolts;
   doc["adcRaw"] = raw;
   doc["calibratedMillivolts"] = calibratedMillivolts;
@@ -253,6 +261,7 @@ void publishLedState() {
 void onMessage(char* topic, byte* payload, unsigned int length) {
   if (length == 0 || length > 1024) return;
   const String incoming(topic);
+  if (incoming == historyAck) { history.confirm(payload,length); return; }
   if (incoming == pingTopic) {
     if (length > 100) return;
     mqtt.publish(ackTopic.c_str(), payload, length, false);
@@ -317,6 +326,9 @@ void loop() {
   applyAutomation();
   if (currentMotion != motion) {
     motion = currentMotion;
+    smartroom::HistorySample transition;
+    transition.tick = millis(); transition.motion = motion;
+    history.add(transition);
     presencePending = true;
     Serial.printf("PIR motion=%s\n", motion ? "true" : "false");
   }
@@ -326,7 +338,7 @@ void loop() {
       String clientId = "sr-esp-" + String((uint32_t)ESP.getEfuseMac(), HEX);
       Serial.printf("MQTT TLS connecting to %s:%u\n", MQTT_HOST, MQTT_PORT);
       if (mqtt.connect(clientId.c_str())) {
-        if (mqtt.subscribe(pingTopic.c_str(), 1) && mqtt.subscribe(ledSetTopic.c_str(), 1) && mqtt.subscribe(smallLedSetTopic.c_str(), 1) &&
+        if (mqtt.subscribe(historyAck.c_str(),1) && mqtt.subscribe(pingTopic.c_str(), 1) && mqtt.subscribe(ledSetTopic.c_str(), 1) && mqtt.subscribe(smallLedSetTopic.c_str(), 1) &&
             mqtt.subscribe(heatingSetTopic.c_str(),1) &&
             mqtt.subscribe((prefix+"/automation/config/set").c_str(),1) &&
             mqtt.subscribe((prefix+"/automation/mode/set").c_str(),1) &&
@@ -351,6 +363,7 @@ void loop() {
       if (presencePending || millis() - lastPresencePublish >= SAMPLE_INTERVAL_MS) publishPresence();
     }
   }
+  history.send(mqtt,historyTopic,time(nullptr));
   delay(1);
   if (millis() - lastSample < SAMPLE_INTERVAL_MS) return;
   lastSample = millis();
@@ -360,18 +373,26 @@ void loop() {
   float humidity = dht.readHumidity();
   automation.core.sampleTemperature(temperature,millis());
   applyAutomation(true);
-  if (!isfinite(temperature) || !isfinite(humidity) ||
-      temperature < -40 || temperature > 80 || humidity < 0 || humidity > 100) {
+  smartroom::HistorySample sample;
+  sample.periodic = true; sample.tick = millis(); sample.motion = motion;
+  sample.lightPresent = true; sample.lux = sampledLux;
+  sample.large = largeOn; sample.small = smallOn; sample.heating = heatingOn;
+  const bool valid = isfinite(temperature) && isfinite(humidity) &&
+                     temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100;
+  if (valid) { sample.temperature = temperature; sample.humidity = humidity; }
+  history.add(sample);
+  if (!valid) {
     Serial.println("SmartRoom: lecture DHT22 impossible");
     return;
   }
   Serial.printf("SmartRoom: LED=%s temperature=%.1f C humidity=%.1f %%\n",
                 digitalRead(LED_PIN) == HIGH ? "ON" : "OFF", temperature, humidity);
   if (!mqtt.connected()) {
-    Serial.println("Sensors not published: MQTT disconnected");
+    Serial.println("MQTT offline; measurement buffered");
     return;
   }
   JsonDocument reading;
+  reading["bufferedHistory"] = true;
   reading["temperature"] = temperature;
   reading["humidity"] = humidity;
   char payload[96];

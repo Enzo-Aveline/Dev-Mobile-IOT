@@ -5,6 +5,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const { providerFromEnv, mqttOptions, readServiceToken } = require('../shared/security-node/client');
 const { InfluxDB, Point } = require('@influxdata/influxdb-client');
+const { historyEvents } = require('./history');
 const { parseMessage } = require('./parse');
 
 const { INFLUX_ORG = 'smartroom', INFLUX_BUCKET = 'smartroom',
@@ -20,7 +21,9 @@ const writer = new InfluxDB({ url: INFLUX_URL, token: INFLUX_TOKEN, transportOpt
   writeRetrySkipped(entries) { console.error('InfluxDB retry buffer full; dropped', entries.length, 'points'); },
 });
 let client=null,provider=null;
-const topics = ['sensors/room', 'sensors/presence', 'sensors/light', 'led/state', 'lamp/small/state', 'automation/state', 'heating/state'].map(s => `${MQTT_TOPIC_PREFIX}/${s}`);
+const historyTopic = MQTT_TOPIC_PREFIX + '/history/sample';
+const ackTopic = MQTT_TOPIC_PREFIX + '/history/ack';
+const topics = ['history/sample', 'sensors/room', 'sensors/presence', 'sensors/light', 'led/state', 'lamp/small/state', 'automation/state', 'heating/state'].map(s => `${MQTT_TOPIC_PREFIX}/${s}`);
 let subscribed = false;
 // Internal Docker readiness probe; no port is published on the host.
 const health = process.env.COLLECTOR_HEALTH_PORT ? http.createServer((req, res) => {
@@ -53,14 +56,23 @@ active.on('close', () => { if(client===active)subscribed = false; });
 active.on('offline', () => {
   if(client!==active)return;
   subscribed = false;
-  console.error('MQTT offline; messages during the outage are not recovered');
+  console.error('MQTT offline');
 });
 active.on('message', (topic, payload, packet) => {
   if(client!==active)return;
+  if (topic === historyTopic) {
+    if (!packet.retain) void archiveSample(active, payload);
+    return;
+  }
   const event = parseMessage(topic, payload.toString(), packet.retain, MQTT_TOPIC_PREFIX, { room: ROOM_ID, device: DEVICE_ID });
   if (!event) return;
-  // Timestamp is reception time, not a sensor measurement time.
-  const point = new Point(event.measurement).tag('room', ROOM_ID).tag('device', DEVICE_ID).timestamp(new Date());
+  if (topic.startsWith(MQTT_TOPIC_PREFIX + '/sensors/') && JSON.parse(payload).bufferedHistory === true) return;
+  writer.writePoint(makePoint(event, Date.now()));
+});
+}
+
+function makePoint(event,time) {
+  const point = new Point(event.measurement).tag('room', ROOM_ID).tag('device', DEVICE_ID).timestamp(new Date(time));
   if (event.fields) {
     for (const [field, value] of Object.entries(event.fields)) {
       if (typeof value === 'boolean') point.booleanField(field, value);
@@ -68,8 +80,36 @@ active.on('message', (topic, payload, packet) => {
       else point.floatField(field, value);
     }
   } else point.tag('lamp', event.lamp).booleanField('on', event.on);
-  writer.writePoint(point);
-});
+  return point;
+}
+
+// A separate HTTP write gives a definitive InfluxDB response for this batch.
+// A lost acknowledgment replays the same series, fields and millisecond key.
+let historyWriting = false;
+async function archiveSample(connection,payload) {
+  const sample = historyEvents(payload);
+  if (!sample || historyWriting) return;
+  historyWriting = true;
+  try {
+    const endpoint = new URL('/api/v2/write', INFLUX_URL);
+    endpoint.search = new URLSearchParams({org:INFLUX_ORG,bucket:INFLUX_BUCKET,precision:'ms'});
+    const body = sample.events.map(e => makePoint(e,sample.time).toLineProtocol(writer)).join('\n');
+    await new Promise((resolve,reject) => {
+      const transport = endpoint.protocol === 'https:' ? https : http;
+      const req = transport.request(endpoint,{...transportOptions,method:'POST',
+        headers:{Authorization:'Token '+INFLUX_TOKEN,'Content-Type':'text/plain'}},res => {
+        res.resume();
+        res.on('error',reject);
+        res.on('end',() => res.statusCode === 204 ? resolve() : reject(new Error('HTTP '+res.statusCode)));
+      });
+      req.setTimeout(5000,() => req.destroy(new Error('timeout')));
+      req.on('error',reject);
+      req.end(body);
+    });
+    if (connection === client && connection.connected) connection.publish(ackTopic,String(sample.time),{qos:1});
+  } catch (error) {
+    console.error('Archive awaiting retry:',error.message);
+  } finally { historyWriting = false; }
 }
 
 let stopping = false;

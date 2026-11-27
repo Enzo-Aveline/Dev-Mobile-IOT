@@ -63,7 +63,7 @@ test('roles separate telemetry, commands and control; no unbounded topic wildcar
   const mobile=roleDefinition({...p,role:'mobile'}),device=roleDefinition({...p,role:'device'}),collector=roleDefinition({...p,role:'collector'});
   assert.ok(!mobile.acls.some(a=>a.acltype==='publishClientSend'&&a.topic.endsWith('/sensors/room')));
   assert.ok(!device.acls.some(a=>a.acltype==='publishClientSend'&&a.topic.endsWith('/led/set')));
-  assert.ok(!collector.acls.some(a=>a.acltype==='publishClientSend'));
+  assert.deepEqual(collector.acls.filter(a=>a.acltype==='publishClientSend').map(a=>a.topic),['test/room/history/ack']);
   for(const role of [mobile,device,collector])assert.ok(role.acls.every(a=>!a.topic.includes('#')&&!a.topic.includes('$CONTROL')));
   assert.throws(()=>roleDefinition({...p,prefix:'evil/#',role:'mobile'}));
 });
