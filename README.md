@@ -26,7 +26,7 @@ Prérequis : Docker Desktop démarré (ou Docker Engine avec Compose 2.20+), Bas
 task up
 ```
 
-Cette commande prépare les certificats et accès privés, détecte l’adresse du PC, sauvegarde la base avant sa première migration et démarre les sept services Docker sécurisés. Les volumes InfluxDB existants sont conservés. Le QR Expo et les adresses s’affichent à la fin.
+Cette commande prépare les certificats et accès privés, détecte l’adresse du PC, sauvegarde la base avant sa première migration et démarre les huit services Docker sécurisés. Les volumes InfluxDB existants sont conservés. Le QR Expo et les adresses s’affichent à la fin.
 
 Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la procédure de sécurité](docs/securite-18.md). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat reconnu sur le futur VPS. La validation du téléphone est reportée au VPS à la demande de l’utilisateur. La configuration ne bascule pas automatiquement vers un broker public.
 
@@ -107,3 +107,9 @@ Le firmware pilote la LED par MQTT et conserve le test de connexion. Voir [le te
 - https://docs.expo.dev/more/create-expo/
 - https://docs.wokwi.com/vscode/platformio
 - https://docs.wokwi.com/vscode/project-config
+
+## Confidentialité et historique
+
+Dans Réglages, « Confidentialité » permet de lire la notice, suspendre l’enregistrement, exporter les 30 derniers jours dans un fichier NDJSON et demander l’effacement de l’historique de toute la pièce. Une confirmation « EFFACER » est requise. La notice est également accessible avant l’association du téléphone.
+
+Enzo Aveline a choisi 30 jours pour toutes les mesures et a indiqué `enzo.aveline72@gmail.com` comme contact. Les sauvegardes gérées expirent après 7 jours. Le service `backup-retention` vérifie leur âge chaque heure. Le [fonctionnement, la restauration et les limites du cadre personnel et pédagogique](docs/securite-18.md#confidentialité-et-exercice-des-droits) sont documentés.

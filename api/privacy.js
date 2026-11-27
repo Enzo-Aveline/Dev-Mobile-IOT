@@ -1,7 +1,7 @@
 'use strict';
 const https=require('node:https');
 const fs=require('node:fs');
-const {notice,loadPolicy,minimumTime,publicPolicy}=require('../shared/privacy/policy');
+const {notice,loadPolicy,minimumTime}=require('../shared/privacy/policy');
 
 function privacyBridge({url,caFile,stateFile}) {
   const ca=fs.readFileSync(caFile);
@@ -9,11 +9,12 @@ function privacyBridge({url,caFile,stateFile}) {
     policy:()=>{ if (!fs.existsSync(stateFile)) throw new Error("Privacy state missing"); return loadPolicy(stateFile); },
     call:(route,method,body,authorization,room)=>new Promise((resolve,reject)=>{
       const endpoint=new URL(route,url);endpoint.searchParams.set('room',room);
-      const req=https.request(endpoint,{method,ca,rejectUnauthorized:true,headers:{Authorization:authorization,'Content-Type':'application/json'}},res=>{
+      const bytes=body?JSON.stringify(body):'';
+      const req=https.request(endpoint,{method,ca,rejectUnauthorized:true,headers:{Authorization:authorization,'Content-Type':'application/json','Content-Length':Buffer.byteLength(bytes)}},res=>{
         let text='';res.on('data',chunk=>{text+=chunk;if(text.length>32768)req.destroy(new Error('Response too large'));});
         res.on('error',reject);res.on('end',()=>{try{resolve({status:res.statusCode,data:JSON.parse(text)});}catch{reject(new Error('Invalid privacy response'));}});
       });
-      req.setTimeout(20000,()=>req.destroy(new Error('Privacy timeout')));req.on('error',reject);req.end(body?JSON.stringify(body):undefined);
+      req.setTimeout(20000,()=>req.destroy(new Error('Privacy timeout')));req.on('error',reject);req.end(bytes);
     }),
   };
 }
@@ -33,4 +34,4 @@ function exportPage(rows) {
   return {format:'smartroom-history-v1',records:page.map(({time,measurement,field,value,device,lamp})=>({time,measurement,field,value,device,lamp})),
     nextCursor:rows.length>1000?Buffer.from(JSON.stringify([page.at(-1).time,page.at(-1).key])).toString('base64url'):null};
 }
-module.exports={privacyBridge,exportQuery,exportPage,notice,minimumTime,publicPolicy};
+module.exports={privacyBridge,exportQuery,exportPage,notice,minimumTime};

@@ -1,6 +1,5 @@
 'use strict';
 const https = require('node:https');
-const fs = require('node:fs');
 const { authorizeApi } = require('../shared/security-node/auth');
 const { notice,RETENTION,loadPolicy,savePolicy,accepts,publicPolicy } = require('../shared/privacy/policy');
 
@@ -58,10 +57,13 @@ class PrivateHistory {
       return publicPolicy(this.policy);
     });
   }
-  remove() {
+  remove(requestId) {
     return this.serial(async()=>{
+      if (this.policy.deletionPending || (requestId && this.policy.lastErasureId === requestId)) {
+        await this.finishRemoval();return publicPolicy(this.policy);
+      }
       // Durable tombstone precedes deletion. An interrupted operation remains retryable.
-      this.save('erasure_requested',{...this.policy,deletedBefore:this.now(),deletionPending:true});
+      this.save('erasure_requested',{...this.policy,deletedBefore:this.now(),deletionPending:true,lastErasureId:requestId || ''});
       this.realtime=[];
       await this.finishRemoval();
       return publicPolicy(this.policy);
@@ -101,12 +103,12 @@ function createPrivacyServer({store,room,registry,tls}) {
       if (req.headers['content-type']?.split(';')[0] !== 'application/json') return send(415,{error:'JSON attendu.'});
       let body;
       try { body=JSON.parse(text); } catch { return send(400,{error:'JSON invalide.'}); }
-      if (!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).length!==1) return send(400,{error:'Demande invalide.'});
-      if (url.pathname==='/privacy/recording' && req.method==='PATCH' && typeof body.enabled==='boolean') {
+      if (!body || typeof body!=='object' || Array.isArray(body)) return send(400,{error:'Demande invalide.'});
+      if (url.pathname==='/privacy/recording' && req.method==='PATCH' && typeof body.enabled==='boolean' && Object.keys(body).length===1) {
         return send(200,await store.recording(body.enabled));
       }
-      if (url.pathname==='/privacy/history' && req.method==='DELETE' && body.confirmRoom===room) {
-        return send(200,await store.remove());
+      if (url.pathname==='/privacy/history' && req.method==='DELETE' && body.confirmRoom===room && Object.keys(body).length===2 && typeof body.requestId==='string' && /^[\w-]{16,64}$/.test(body.requestId)) {
+        return send(200,await store.remove(body.requestId));
       }
       return send(400,{error:'Confirmation de la pièce requise.'});
     } catch {

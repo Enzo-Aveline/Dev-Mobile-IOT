@@ -8,6 +8,7 @@ async function reconcile() {
   const env=readEnv();
   const room=env.ROOM_ID||'room-1';
   if (!/^[\w-]{1,64}$/.test(room)) throw new Error('Invalid room');
+  if (!fs.existsSync('.security/privacy/state.json')) throw new Error('Restore the current privacy state before reconciling data');
   const state=loadPolicy('.security/privacy/state.json');
   const until=minimumTime(state);
   const params=new URLSearchParams({org:env.INFLUX_ORG||'smartroom',bucket:env.INFLUX_BUCKET||'smartroom'});

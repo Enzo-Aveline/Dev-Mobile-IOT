@@ -58,3 +58,11 @@ test('realtime retries are filtered by erasure and retention, preserving false a
   assert.equal(written.length,1);
   await store.record([{}],time()-31*86400000);assert.equal(written.length,1);
 });
+
+test('retrying an erasure with the same identifier preserves data collected after the first request',async t=>{
+  let deletions=0;
+  const {store,time,advance,written}=fixture(t,{erase:async()=>{deletions++;}});
+  await store.remove('test-erasure-0001');const cutoff=store.policy.deletedBefore;
+  advance();await store.record([{}],time());await store.remove('test-erasure-0001');
+  assert.equal(store.policy.deletedBefore,cutoff);assert.equal(deletions,1);assert.equal(written.length,1);
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { File, FileMode, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -22,7 +22,7 @@ export function PrivacyNoticeButton() {
             ['Pourquoi ces données', notice.purpose], ['Usage prévu', notice.context],
             ['Données traitées', notice.data.join('\n')], ['Qui y accède', notice.recipients],
             ['Hébergement', notice.hosting], ['Conservation', `${notice.retentionDays} jours pour l’historique. ${notice.retentionReason} Les sauvegardes gérées sont supprimées après ${notice.backupDays} jours. La suppression physique InfluxDB suit son cycle de maintenance.`],
-            ['Vos choix', notice.choices], ['Effacer l’historique', notice.erasure],
+            ['Tampon de la carte', notice.deviceBuffer], ['Association du téléphone', notice.accessRetention], ['Vos choix', notice.choices], ['Effacer l’historique', notice.erasure],
             ['Vos droits', notice.rights], ['Protection des accès', notice.security], ['Version de développement', notice.development],
           ].map(([title,text]) => <View key={title} style={{ gap: 6 }}><Text style={[ui.title, { fontSize: 17 }]}>{title}</Text><Text style={ui.text}>{text}</Text></View>)}
           <Button secondary onPress={() => { void Linking.openURL('https://www.cnil.fr/fr/plaintes'); }}>Contacter la CNIL</Button>
@@ -35,16 +35,18 @@ export function PrivacyNoticeButton() {
 }
 
 export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
+  const erasureId = useRef('');
   const [policy,setPolicy] = useState<Policy | null>(null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [error,setError] = useState('');
   const [confirmation,setConfirmation] = useState('');
   async function load() {
-    try { setPolicy(await request<Policy>('/api/v1/privacy')); setError(''); }
+    try { const next = await request<Policy>('/api/v1/privacy'); if (policy?.deletionPending && !next.deletionPending) setMessage('Effacement terminé pour toute la pièce.'); setPolicy(next); setError(''); }
     catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (!policy?.deletionPending) return; const timer = setInterval(() => { void load(); },5000); return () => clearInterval(timer); },[policy?.deletionPending]);
   async function change(enabled: boolean) {
     setBusy(true); setError(''); setMessage('');
     try {
@@ -57,9 +59,10 @@ export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
   async function erase() {
     if (confirmation !== 'EFFACER') return;
     setBusy(true); setError(''); setMessage('');
+    if (!erasureId.current) erasureId.current = 'erase-' + Date.now() + '-' + Math.random().toString(36).slice(2);
     try {
-      setPolicy(await request<Policy>('/api/v1/privacy/history',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmRoom:roomId})}));
-      setConfirmation(''); setMessage('Historique effacé pour toute la pièce.'); onChanged();
+      setPolicy(await request<Policy>('/api/v1/privacy/history',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmRoom:roomId,requestId:erasureId.current})}));
+      erasureId.current = ''; setConfirmation(''); setMessage('Historique effacé pour toute la pièce.'); onChanged();
     } catch (e) { await load(); setError((e as Error).message); onChanged(); }
     finally { setBusy(false); }
   }
@@ -72,9 +75,10 @@ export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
       file = new File(Paths.cache,`smartroom-history-${Date.now()}.ndjson`);
       await file.create(); handle = file.open(FileMode.WriteOnly);
       const encoder = new TextEncoder();
+      const currentPolicy = await request<Policy>('/api/v1/privacy');
       const end = new Date().toISOString();
       const start = new Date(Date.now() - 30 * 86400000).toISOString();
-      await handle.writeBytes(encoder.encode(JSON.stringify({format:'smartroom-history-v1',room:roomId,start,end,notice,values:'Les valeurs des mesures sont encodées sous forme de chaînes.'})+'\n'));
+      await handle.writeBytes(encoder.encode(JSON.stringify({format:'smartroom-history-v1',room:roomId,start,end,notice,privacy:currentPolicy,values:'Les valeurs des mesures sont encodées sous forme de chaînes.'})+'\n'));
       let cursor: string | null = null;
       let count = 0;
       do {
@@ -102,7 +106,7 @@ export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
       <View style={ui.divider}/>
       <Text style={ui.text}>L’effacement supprime l’historique de toute la pièce jusqu’à maintenant. Les nouvelles mesures seront enregistrées si l’option reste active. Saisissez EFFACER pour confirmer.</Text>
       <TextInput accessibilityLabel="Confirmation d’effacement" value={confirmation} onChangeText={setConfirmation} autoCapitalize="characters" autoCorrect={false} editable={!busy} placeholder="EFFACER" style={{borderWidth:1,borderColor:colors.line,borderRadius:12,padding:12,color:colors.text}}/>
-      <Button disabled={!policy || confirmation !== 'EFFACER' || busy} onPress={() => { void erase(); }}>Effacer l’historique de la pièce</Button>
+      <Button disabled={!policy || policy.deletionPending || confirmation !== 'EFFACER' || busy} onPress={() => { void erase(); }}>Effacer l’historique de la pièce</Button>
       {!!message && <Text accessibilityLiveRegion="polite" style={ui.text}>{message}</Text>}
       {!!error && <Text accessibilityLiveRegion="polite" style={ui.error}>{error}</Text>}
     </Card>

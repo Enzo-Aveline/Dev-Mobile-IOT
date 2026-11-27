@@ -28,3 +28,9 @@ Pas de broker ni de réseau MQTT à cette étape. Pas de dépôt distant configu
 ## Tâche 18 — chaîne physique sécurisée
 
 Voir [la procédure et les preuves de sécurité](securite-18.md). Sur le PC : sept services sains, historique conservé, ACL et droits InfluxDB séparés, API authentifiée, Arduino enrôlé par HTTPS et données récentes sur le chemin complet. Reconnexion après redémarrage et renouvellement des accès sur la carte vérifiés. La validation HTTPS du téléphone est reportée au VPS à la demande de l’utilisateur ; tâche 18 maintenue en cours.
+
+## Confidentialité et données du 27 novembre 2026
+
+La notice de confidentialité, l’export paginé NDJSON, la suspension d’historique et l’effacement confirmé de toute la pièce sont intégrés dans l’application. La conservation reste à 30 jours selon le choix explicite du responsable. Une borne persistante bloque les rejeux après effacement. Les sauvegardes gérées expirent après 7 jours par un service Docker sans réseau. Voir le [fonctionnement et la recette](securite-18.md#confidentialité-et-exercice-des-droits).
+
+L’export a été vérifié sur deux pages consécutives du bucket réel, sans chevauchement. La recette complète de suspension, effacement InfluxDB et rejeu utilise un bucket temporaire supprimé après le test. L’historique de la pièce réelle est conservé. La vérification de l’interface native sur iPhone reste liée à la configuration HTTPS reportée au VPS.

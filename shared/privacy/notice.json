@@ -24,5 +24,7 @@
     "https://www.cnil.fr/fr/informer-les-personnes",
     "https://www.cnil.fr/fr/preparer-lexercice-des-droits-des-personnes",
     "https://www.cnil.fr/fr/passer-laction/les-durees-de-conservation-des-donnees"
-  ]
+  ],
+  "deviceBuffer": "La carte conserve temporairement jusqu’à 128 entrées en mémoire vive pendant les coupures. Le serveur applique la suspension, la durée de conservation et les effacements avant d’accepter un rattrapage. Une extinction de la carte efface ce tampon.",
+  "accessRetention": "Les accès temporaires expirent après 15 minutes. Le renouvellement expire après 7 jours d’inactivité. Dissocier le téléphone supprime son accès local. Le responsable peut révoquer l’association côté serveur."
 }
