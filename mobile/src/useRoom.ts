@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import mqtt, { type MqttClient } from 'mqtt';
-import { mqttUrl, topicPrefix, roomId, deviceId } from './config';
+import { roomId, deviceId } from './config';
+import type { Grant } from './security';
 import { mqttOptions } from './mqttOptions';
 import { type Automation, type Confirmation, validAutomation } from './types';
 
 type Sample<T> = { value: T; receivedAt: number; epoch: number };
 type Device = 'large' | 'small' | 'heating';
-export function useRoom() {
+export function useRoom(grant: Grant | null) {
+  const topicPrefix = grant?.client.prefix || '';
+  const mqttUrl = grant?.mqtt.wssUrl || '';
   const connection = useRef<MqttClient | null>(null);
   const epoch = useRef(0);
   const [session, setSession] = useState(0);
@@ -36,6 +39,8 @@ export function useRoom() {
     return () => sub.remove();
   }, []);
   useEffect(() => {
+    if (!grant) { setReady(false); return; }
+    localTopic.current = `${topicPrefix}/mobile-check/${grant.mqtt.username}`;
     let active = true;
     const clearPending = () => {
       for (const key of Object.keys(pending.current) as Device[]) {
@@ -46,7 +51,7 @@ export function useRoom() {
       if (probe.current) { clearTimeout(probe.current.timer); probe.current = null; setTesting(false); setTestMessage('Test interrompu par la déconnexion.'); }
     };
     setReady(false); setStatus('Connexion à votre pièce…');
-    const client = mqtt.connect(mqttUrl, mqttOptions(`sr-room-${Math.random().toString(16).slice(2,10)}`));
+    const client = mqtt.connect(mqttUrl, { ...mqttOptions(grant.mqtt.clientId), username: grant.mqtt.username, password: grant.mqtt.password });
     connection.current = client;
     client.on('connect', () => {
       epoch.current++; setReady(false); setError(''); setStatus('Connexion au service établie…');
@@ -93,7 +98,7 @@ export function useRoom() {
     client.on('close', () => { setReady(false); setStatus('Connexion interrompue'); clearPending(); });
     client.on('offline', () => setReady(false));
     return () => { active = false; clearPending(); client.removeAllListeners(); client.end(true); connection.current = null; };
-  }, [session]);
+  }, [session, grant]);
   const fresh = (sample: Sample<unknown> | null) => !!sample && ready && sample.epoch === epoch.current && now - sample.receivedAt <= 20000;
   const live = fresh(automation);
   function command(device: Device, on: boolean) {
@@ -122,7 +127,7 @@ export function useRoom() {
       setAutomation({ value: result.state, receivedAt: Date.now(), epoch: epoch.current }); setNow(Date.now());
     }
   }
-  return { ready, status, error, now, reading, light, motion, automation, live, fresh, command, busy, messages,
+  return { ready, status, error, now, mqttUrl, reading, light, motion, automation, live, fresh, command, busy, messages,
     test, testMessage, testing, confirm, reconnect: () => { setReady(false); setSession(s => s + 1); } };
 }
 export type RoomConnection = ReturnType<typeof useRoom>;

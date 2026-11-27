@@ -1,0 +1,83 @@
+services:
+  secure-broker:
+    image: eclipse-mosquitto:2.0.22
+    user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
+    entrypoint: [mosquitto, -c, /mosquitto/config/mosquitto.conf]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./infra/security/broker.conf:/mosquitto/config/mosquitto.conf:ro
+      - ${SECURITY_DIR:-./.security}/broker:/security/broker
+    networks: [mqtt-backbone]
+    healthcheck:
+      test: [CMD-SHELL, 'test -s /security/broker/mosquitto.pid && kill -0 $$(cat /security/broker/mosquitto.pid)']
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  enrollment:
+    build:
+      context: .
+      dockerfile: infra/security/Dockerfile
+    user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      SECURITY_DIR: /security
+    ports:
+      - '${SECURITY_HOST:-127.0.0.1}:${SECURITY_ENROLLMENT_PORT:-8443}:8443'
+    volumes:
+      - ${SECURITY_DIR:-./.security}/private:/security/private
+      - ${SECURITY_DIR:-./.security}/registry:/security/registry
+      - ${SECURITY_DIR:-./.security}/outbox:/security/outbox
+      - ${SECURITY_DIR:-./.security}/public:/security/public:ro
+      - ${SECURITY_DIR:-./.security}/tls:/security/tls:ro
+    networks: [mqtt-backbone, app]
+    depends_on:
+      secure-broker:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "require('https').get('https://enrollment:8443/health',{ca:require('fs').readFileSync('/security/public/https-ca.pem')},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  secure-mqtt:
+    build:
+      context: .
+      dockerfile: infra/security/Dockerfile
+    user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
+    command: [node, gateway.js]
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      SECURITY_ALLOWED_ORIGINS: http://${SECURITY_HOST:-127.0.0.1}:8081,http://localhost:8081,http://127.0.0.1:8081
+    ports:
+      - '${SECURITY_HOST:-127.0.0.1}:${SECURITY_MQTT_PORT:-8883}:8883'
+      - '${SECURITY_HOST:-127.0.0.1}:${SECURITY_WSS_PORT:-8884}:8884'
+    volumes:
+      - ${SECURITY_DIR:-./.security}/registry:/security/registry:ro
+      - ${SECURITY_DIR:-./.security}/public:/security/public:ro
+      - ${SECURITY_DIR:-./.security}/gateway:/security/gateway:ro
+    networks: [mqtt-backbone, app]
+    depends_on:
+      enrollment:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "require('https').get('https://secure-mqtt:8884/health',{ca:require('fs').readFileSync('/security/public/https-ca.pem')},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  mqtt-backbone:
+    internal: true
+  app:

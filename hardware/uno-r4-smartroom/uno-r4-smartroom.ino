@@ -19,7 +19,8 @@
 
 static_assert(SMARTROOM_DHT_TYPE == 0 || SMARTROOM_DHT_TYPE == 11 || SMARTROOM_DHT_TYPE == 22,
               "Choisir 0 (inconnu), 11 (DHT11) ou 22 (DHT22)");
-static_assert(SMARTROOM_MQTT_PORT == 8883, "Ce programme utilise MQTT avec TLS sur 8883");
+#include "enrollment_client.h"
+SecureAssociation association;
 #if SMARTROOM_HAS_PIR && SMARTROOM_HAS_LDR
 static_assert(SMARTROOM_PIR_PIN != SMARTROOM_LDR_PIN, "Le PIR et la LDR doivent utiliser des broches distinctes");
 #endif
@@ -375,6 +376,12 @@ bool networkReady() {
 }
 
 void maintainMqtt() {
+  if (association.maintain()) {
+    mqtt.disconnect(); transport.stop(); mqttWasConnected=false; mqttAttempted=false;
+    transport.setCACert(association.ca.c_str());
+    mqtt.setServer(association.brokerHost.c_str(),association.brokerPort);
+  }
+  if (!association.valid()) { if(mqtt.connected())mqtt.disconnect(); return; }
   if (mqtt.connected()) {
     mqtt.loop();
     return;
@@ -387,10 +394,10 @@ void maintainMqtt() {
   mqttAttempted = true;
   lastMqttAttempt = millis();
   Serial.print("MQTT TLS connecting to ");
-  Serial.print(SMARTROOM_MQTT_HOST);
+  Serial.print(association.brokerHost);
   Serial.print(':');
-  Serial.println(SMARTROOM_MQTT_PORT);
-  if (!mqtt.connect(clientId.c_str())) {
+  Serial.println(association.brokerPort);
+  if (!mqtt.connect(association.username.c_str(),association.username.c_str(),association.password.c_str())) {
     Serial.print("MQTT connect failed: ");
     Serial.println(mqtt.state());
     Serial.println("Verifier Internet, port 8883 et firmware/certificats WiFiS3");
@@ -463,9 +470,7 @@ void setup() {
   char id[32];
   snprintf(id, sizeof(id), "sr-r4-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   clientId = id;
-  // WiFiSSLClient utilise les autorités de confiance du firmware de la carte.
-  // Aucune désactivation de la validation TLS ni connexion MQTT en clair.
-  mqtt.setServer(SMARTROOM_MQTT_HOST, SMARTROOM_MQTT_PORT);
+  association.begin();
   mqtt.setCallback(onMessage);
   mqtt.setKeepAlive(15);
   mqtt.setSocketTimeout(5);
@@ -473,6 +478,7 @@ void setup() {
 }
 
 void loop() {
+  association.pollSerial();
   pollPresence();
   applyAutomation();
   if (networkReady()) maintainMqtt();

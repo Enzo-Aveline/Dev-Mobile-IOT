@@ -8,5 +8,7 @@
 .venv
 .arduino-build
 hardware/uno-r4-smartroom/config.local.h
+.security
+hardware/uno-r4-smartroom/security.local.h
 **/*.log
 **/__pycache__

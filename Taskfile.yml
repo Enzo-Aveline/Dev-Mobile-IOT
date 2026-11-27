@@ -1,7 +1,7 @@
 version: '3'
 
 vars:
-  COMPOSE: docker compose --env-file infra/.env -f compose.yaml
+  COMPOSE: docker compose --env-file infra/.env --env-file .security/compose.env -f compose.secure.yaml
 
 tasks:
   default:
@@ -12,32 +12,29 @@ tasks:
   setup:
     desc: Prépare les secrets locaux et détecte l'adresse du PC
     cmds:
-      - bash scripts/dev.sh setup
+      - node scripts/security.cjs setup
 
   up:
     desc: Construit et démarre InfluxDB, API, collecteur, Expo et Mosquitto
     cmds:
-      - task: setup
-      - '{{.COMPOSE}} up -d --build --wait --wait-timeout 180'
-      - bash scripts/dev.sh info
+      - node scripts/security.cjs up
       - task: qr
 
   down:
     desc: Arrête les services en conservant les données
     cmds:
-      - '{{.COMPOSE}} down'
+      - node scripts/security.cjs down
 
   restart:
     desc: Redémarre les services et prend en compte la configuration actuelle
     cmds:
-      - task: down
-      - task: up
+      - node scripts/security.cjs restart
+      - task: qr
 
   status:
     desc: Affiche l'état des conteneurs et leurs adresses
     cmds:
-      - '{{.COMPOSE}} ps'
-      - bash scripts/dev.sh info
+      - node scripts/security.cjs status
 
   logs:
     desc: Suit les journaux de tous les services (Ctrl+C pour quitter)
@@ -150,3 +147,30 @@ tasks:
       - '{{.COMPOSE}} run --rm --build --no-deps api npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps collector npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps mobile npm run typecheck'
+
+  security:setup:
+    desc: Prépare les certificats locaux et l’adresse HTTPS (SECURITY_HOST pour un VPS)
+    cmds:
+      - node scripts/security.cjs setup
+
+  security:code:
+    desc: Crée un code privé valable 10 minutes (ex. task security:code -- mobile-1)
+    cmds:
+      - 'node scripts/security.cjs code {{.CLI_ARGS}}'
+
+  security:revoke:
+    desc: Révoque les accès d’un appareil (ex. task security:revoke -- mobile-1)
+    cmds:
+      - 'node scripts/security.cjs revoke {{.CLI_ARGS}}'
+
+  security:arduino:pair:
+    desc: Transmet le dernier code Arduino par USB sans l’afficher
+    cmds:
+      - python3 scripts/pair-arduino.py
+
+  security:test:
+    desc: Teste l’enrôlement et un broker TLS isolé, sans modifier la pièce
+    cmds:
+      - npm --prefix enrollment ci --no-audit --no-fund
+      - npm --prefix enrollment test
+      - node enrollment/test/integration.cjs

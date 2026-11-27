@@ -1,0 +1,7 @@
+{
+  "name": "smartroom-enrollment",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "dependencies": { "mqtt": "5.16.1", "mqtt-packet": "9.0.2", "ws": "8.23.0" }
+}
