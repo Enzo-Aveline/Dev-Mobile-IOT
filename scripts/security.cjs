@@ -32,7 +32,7 @@ function pairingQr(){
   const localMode=!prod&&composeOutput(['ps','-q','local-http']).trim()!=='';
   code('mobile-1');
   const value=fs.readFileSync(path.join(dir,'outbox/mobile-1-code.txt'),'utf8').trim();
-  const url=localMode?`http://${env.SECURITY_HOST}:9080`:`https://${env.SECURITY_HOST}:8443`;
+  const url=localMode?`http://${env.SECURITY_HOST}:9080`:`https://${env.SECURITY_HOST}${prod?'':':8443'}`; // Production: public certificate through Caddy (443).
   const qr=spawnSync('qrencode',['-t','ANSIUTF8','-m','2'],{input:JSON.stringify({app:'smartroom',v:1,url,code:value}),stdio:['pipe','inherit','inherit']});
   if(qr.status!==0)throw new Error('qrencode is required (sudo apt install qrencode)');
   console.log(`SmartRoom : scanner ce QR code dans l’app (${url}). Valable 10 minutes, une seule fois.\nL’association remplace celle du téléphone précédent.`);

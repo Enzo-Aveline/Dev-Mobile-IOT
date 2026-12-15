@@ -17,7 +17,8 @@ services:
   secure-mqtt:
     ports: !override ['8883:8883']
     environment:
-      SECURITY_ALLOWED_ORIGINS: https://${SECURITY_HOST}
+      # mqtt.js ouvre wss://HOST:443/mqtt : l'iPhone retire « :443 » de l'origine, Android le garde.
+      SECURITY_ALLOWED_ORIGINS: https://${SECURITY_HOST},https://${SECURITY_HOST}:443
   mobile:
     profiles: [dev]
 volumes:
