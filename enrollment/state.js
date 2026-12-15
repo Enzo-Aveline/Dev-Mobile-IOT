@@ -15,7 +15,7 @@ class GrantError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 class EnrollmentState {
-  constructor({ file, registry, principals, broker, endpoints, ca, now = Date.now, accessSeconds = 900, refreshSeconds = 604800 }) {
+  constructor({ file, registry, principals, broker, endpoints, ca, now = Date.now, accessSeconds = 900, refreshSeconds = 7776000 }) {
     this.file=file; this.registry=registry; this.principals=principals; this.broker=broker;
     this.endpoints=endpoints; this.ca=ca; this.now=now;
     this.accessSeconds=accessSeconds; this.refreshSeconds=refreshSeconds;
@@ -72,19 +72,31 @@ class EnrollmentState {
   refresh(token) {
     return this.run(async()=>{
       const hash=typeof token==='string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? digest(token) : null;
-      const session=hash && Object.values(this.data.sessions).find(s=>s.refreshHash===hash && s.refreshExpiresAt>this.now());
+      // The previous token stays usable until the client confirms the new one: a reply lost
+      // during a network cut must not require a new pairing code.
+      const session=hash && Object.values(this.data.sessions).find(s=>(s.refreshHash===hash || s.previousRefreshHash===hash) && s.refreshExpiresAt>this.now());
       if (!session || !this.principals[session.principalId]) throw new GrantError(401,'invalid_refresh','Association expirée ou révoquée. Associez à nouveau cet appareil.');
-      const response=await this.issue({ id:session.id, username:session.username, principal:this.principals[session.principalId] }, true);
+      const response=await this.issue({ id:session.id, username:session.username, principal:this.principals[session.principalId] }, true, hash);
       try { this.save(); } catch(e) { await this.broker.disable(session.username).catch(()=>{}); throw new GrantError(503,'save_failed','Renouvellement interrompu. Associez à nouveau cet appareil.'); }
       return response;
     });
   }
-  async issue({ id, username, principal }, existing) {
+  // Called once the client has stored its new token: the previous one stops working.
+  confirm(token) {
+    return this.run(async()=>{
+      const hash=typeof token==='string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? digest(token) : null;
+      const session=hash && Object.values(this.data.sessions).find(s=>s.refreshHash===hash && s.refreshExpiresAt>this.now());
+      if (!session) throw new GrantError(401,'invalid_refresh','Association expirée ou révoquée. Associez à nouveau cet appareil.');
+      if (session.previousRefreshHash) { session.previousRefreshHash=null; this.save(); }
+      return { confirmed:true };
+    });
+  }
+  async issue({ id, username, principal }, existing, previousRefreshHash=null) {
     const accessToken=secret(), refreshToken=secret(), password=secret();
     const expiresAt=this.now()+this.accessSeconds*1000, refreshExpiresAt=this.now()+this.refreshSeconds*1000;
     await this.broker.provision({ username, password, principal, existing });
     this.data.sessions[id]={ id, username, principalId:principal.id, role:principal.role, room:principal.room,
-      accessHash:digest(accessToken), mqttHash:digest(password), refreshHash:digest(refreshToken), expiresAt, refreshExpiresAt, enabled:true };
+      accessHash:digest(accessToken), mqttHash:digest(password), refreshHash:digest(refreshToken), previousRefreshHash, expiresAt, refreshExpiresAt, enabled:true };
     const ep=this.endpoints[principal.endpoint];
     if (!ep) throw new Error('Unknown endpoint profile');
     return { version:1, client:{ id:principal.id, role:principal.role, room:principal.room, device:principal.device, prefix:principal.prefix },
@@ -93,7 +105,7 @@ class EnrollmentState {
   }
   async revokeSessions(principalId) {
     const sessions=Object.values(this.data.sessions).filter(s=>s.principalId===principalId);
-    for (const s of sessions) { s.enabled=false;s.refreshHash=null; }
+    for (const s of sessions) { s.enabled=false;s.refreshHash=null;s.previousRefreshHash=null; }
     this.save(); // The gateway/API reject immediately even when the broker control connection is unavailable.
     for (const s of sessions)await this.broker.disable(s.username);
   }

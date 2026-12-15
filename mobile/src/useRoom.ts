@@ -7,6 +7,7 @@ import { mqttOptions } from './mqttOptions';
 import { type Automation, type Confirmation, validAutomation } from './types';
 
 type Sample<T> = { value: T; receivedAt: number; epoch: number };
+const CONNECT_GRACE_MS = 10000; // Below this delay, a missing connection is a normal (re)connection.
 type Device = 'large' | 'small' | 'heating';
 export function useRoom(grant: Grant | null, rejected: () => void) {
   const topicPrefix = grant?.client.prefix || '';
@@ -18,6 +19,8 @@ export function useRoom(grant: Grant | null, rejected: () => void) {
   const [status, setStatus] = useState('Connexion à votre pièce…');
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
+  const [connectingSince, setConnectingSince] = useState(Date.now());
+  const wasLive = useRef(false);
   const [reading, setReading] = useState<Sample<{ temperature: number; humidity: number }> | null>(null);
   const [light, setLight] = useState<Sample<{ lux: number | null; valid: boolean; estimated: boolean }> | null>(null);
   const [motion, setMotion] = useState<Sample<boolean> | null>(null);
@@ -33,7 +36,7 @@ export function useRoom(grant: Grant | null, rejected: () => void) {
   useEffect(() => {
     let previous = AppState.currentState;
     const sub = AppState.addEventListener('change', next => {
-      if (previous !== 'active' && next === 'active') { setReady(false); setSession(s => s + 1); }
+      if (previous !== 'active' && next === 'active') { const at = Date.now(); setNow(at); setConnectingSince(at); setReady(false); setSession(s => s + 1); }
       previous = next;
     });
     return () => sub.remove();
@@ -101,6 +104,14 @@ export function useRoom(grant: Grant | null, rejected: () => void) {
   }, [session, grant]);
   const fresh = (sample: Sample<unknown> | null) => !!sample && ready && sample.epoch === epoch.current && now - sample.receivedAt <= 20000;
   const live = fresh(automation);
+  // Restart the delay only after a working connection, so repeated failures are still reported.
+  useEffect(() => {
+    if (wasLive.current && !live && !ready) { const at = Date.now(); setNow(at); setConnectingSince(at); }
+    wasLive.current = live;
+  }, [live, ready]);
+  const associated = !!grant;
+  useEffect(() => { if (associated) { const at = Date.now(); setNow(at); setConnectingSince(at); } }, [associated]);
+  const connecting = !live && now - connectingSince < CONNECT_GRACE_MS;
   function command(device: Device, on: boolean) {
     const client = connection.current;
     if (!client?.connected || !ready || !live || pending.current[device]) return;
@@ -127,7 +138,7 @@ export function useRoom(grant: Grant | null, rejected: () => void) {
       setAutomation({ value: result.state, receivedAt: Date.now(), epoch: epoch.current }); setNow(Date.now());
     }
   }
-  return { ready, status, error, now, mqttUrl, reading, light, motion, automation, live, fresh, command, busy, messages,
-    test, testMessage, testing, confirm, reconnect: () => { setReady(false); setSession(s => s + 1); } };
+  return { ready, status, error, now, mqttUrl, reading, light, motion, automation, live, connecting, fresh, command, busy, messages,
+    test, testMessage, testing, confirm, reconnect: () => { const at = Date.now(); setNow(at); setConnectingSince(at); setReady(false); setSession(s => s + 1); } };
 }
 export type RoomConnection = ReturnType<typeof useRoom>;

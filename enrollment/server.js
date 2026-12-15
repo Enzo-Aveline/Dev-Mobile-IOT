@@ -29,7 +29,7 @@ function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.
     if(url.pathname==='/health' && req.method==='GET')return send(ready()?200:503,{status:ready()?'ok':'unavailable'});
     if(url.pathname==='/v1/privacy' && req.method==='GET')return send(200,require('../shared/privacy/notice.json'));
     if(url.pathname==='/v1/ca' && req.method==='GET')return send(200,{version:1,ca:state.ca,fingerprintSha256:new X509Certificate(state.ca).fingerprint256});
-    if(req.method!=='POST' || !['/v1/enroll','/v1/refresh'].includes(url.pathname))return send(404,{error:'Route inconnue.'});
+    if(req.method!=='POST' || !['/v1/enroll','/v1/refresh','/v1/confirm'].includes(url.pathname))return send(404,{error:'Route inconnue.'});
     if(!ready())return send(503,{error:'Le service de connexion est indisponible.'});
     const key=req.socket.remoteAddress,at=now();
     for(const [ip,v]of attempts)if(v.until<=at)attempts.delete(ip);
@@ -39,7 +39,7 @@ function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.
     try {
       const body=await readBody(req),field=url.pathname==='/v1/enroll'?'code':'refreshToken';
       if(Object.keys(body).length!==1 || typeof body[field]!=='string')throw new GrantError(400,'invalid_request','Demande invalide.');
-      const result=field==='code'?await state.enroll(body.code):await state.refresh(body.refreshToken);
+      const result=field==='code'?await state.enroll(body.code):url.pathname==='/v1/confirm'?await state.confirm(body.refreshToken):await state.refresh(body.refreshToken);
       return send(200,result);
     } catch(error) { return send(error instanceof GrantError?error.status:503,{error:error instanceof GrantError?error.message:'Association indisponible.',code:error instanceof GrantError?error.code:'unavailable'}); }
   });

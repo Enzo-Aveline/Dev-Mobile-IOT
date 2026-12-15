@@ -1,7 +1,7 @@
 'use strict';
 
 const telemetry = ['sensors/room', 'sensors/presence', 'sensors/light', 'led/state',
-  'lamp/small/state', 'heating/state', 'automation/state', 'automation/config/state', 'automation/ack', 'probe/ack'];
+  'lamp/small/state', 'heating/state', 'automation/state', 'automation/config/state', 'automation/ack', 'probe/ack', 'device/status'];
 const commands = ['led/set', 'lamp/small/set', 'heating/set', 'probe/ping'];
 const control = ['automation/get', 'automation/config/set', 'automation/mode/set'];
 
@@ -14,7 +14,7 @@ function roleDefinition(principal) {
     publish = [...commands, 'mobile-check/%u'];
     subscribe = [...telemetry.filter(s => !['automation/ack','automation/config/state'].includes(s)), 'mobile-check/%u'];
   } else if (role === 'api') { publish = control; subscribe = ['automation/state','automation/config/state','automation/ack']; }
-  else if (role === 'collector') { publish = ['history/ack']; subscribe = ['history/sample'].concat(telemetry.filter(s => !['automation/ack','automation/config/state','probe/ack'].includes(s))); }
+  else if (role === 'collector') { publish = ['history/ack']; subscribe = ['history/sample'].concat(telemetry.filter(s => !['automation/ack','automation/config/state','probe/ack','device/status'].includes(s))); }
   else throw new Error('Invalid principal role');
   const acls = [];
   for (const topic of publish) acls.push({ acltype:'publishClientSend', topic:`${prefix}/${topic}`, allow:true, priority:0 });

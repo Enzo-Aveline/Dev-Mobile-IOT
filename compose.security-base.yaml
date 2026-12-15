@@ -62,7 +62,8 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
-      SECURITY_ALLOWED_ORIGINS: http://${SECURITY_HOST:-127.0.0.1}:8081,http://localhost:8081,http://127.0.0.1:8081
+      # An iPhone sends the address of the WebSocket itself as its origin.
+      SECURITY_ALLOWED_ORIGINS: https://${SECURITY_HOST:-127.0.0.1}:${SECURITY_WSS_PORT:-8884},http://${SECURITY_HOST:-127.0.0.1}:8081,http://localhost:8081,http://127.0.0.1:8081
     ports:
       - '${SECURITY_BIND:-127.0.0.1}:${SECURITY_MQTT_PORT:-8883}:8883'
       - '${SECURITY_BIND:-127.0.0.1}:${SECURITY_WSS_PORT:-8884}:8884'

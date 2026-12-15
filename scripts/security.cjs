@@ -8,7 +8,10 @@ const {readEnv,provisionInflux}=require('../enrollment/influx');
 const root=path.resolve(__dirname,'..');process.chdir(root);
 const dir=path.join(root,'.security');
 const run=(cmd,args,options={})=>{const p=spawnSync(cmd,args,{stdio:'inherit',...options});if(p.status!==0)throw new Error(`${cmd} failed`);return p.stdout;};
-const compose=(...args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...args]);
+const local=process.env.SMARTROOM_LOCAL_HTTP==='1';
+const composeFiles=(withLocal,args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...(withLocal?['-f','compose.local.yaml']:[]),...args]);
+const compose=(...args)=>composeFiles(local,args);
+const privateAddress=value=>require('node:net').isIPv4(value)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value);
 function host(){if(process.env.SECURITY_HOST)return process.env.SECURITY_HOST;const text=run('ip',['-4','route','get','1.1.1.1'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const ip=text.match(/\bsrc ([\d.]+)/)?.[1];if(!ip)throw new Error('Set SECURITY_HOST to the PC address or VPS domain');return ip;}
 function prepare(){if(!fs.existsSync('infra/.env'))run('bash',['scripts/dev.sh','setup']);const env=readEnv();setup({dir,host:host(),prefix:env.MQTT_TOPIC_PREFIX,room:env.ROOM_ID,device:env.DEVICE_ID});arduinoHeader();run('python3',['scripts/create-trust-profile.py']);}
 function arduinoHeader(){
@@ -32,7 +35,9 @@ async function backup(){
   console.log('InfluxDB backup saved in .security/backups/before-tls');
 }
 async function up(){
+  if(local && !privateAddress(host()))throw new Error('Local HTTP mode is restricted to a private LAN address; use task up');
   prepare();
+  if(!local)composeFiles(true,['rm','-s','-f','local-http']); // Leaving local mode closes its HTTP ports.
   const migrated=fs.existsSync(path.join(dir,'enabled'));
   if(!migrated){await backup();await provisionInflux(dir);fs.writeFileSync(path.join(dir,'enabled'),'migration-pending\n',{mode:0o600});}
   // Remove the diagnostic broker and old public-broker clients; keep all data volumes.
@@ -46,8 +51,8 @@ function status(){compose('ps','--format','table {{.Service}}\t{{.State}}\t{{.He
 async function main(){const [action='up',arg,...rest]=process.argv.slice(2);switch(action){
   case 'setup':prepare();break;
   case 'up':await up();break;
-  case 'restart':compose('down');await up();break;
-  case 'down':compose('down');break;
+  case 'restart':composeFiles(true,['down']);await up();break;
+  case 'down':composeFiles(true,['down']);break;
   case 'status':status();break;
   case 'code':code(arg);break;
   case 'revoke':compose('exec','-T','enrollment','node','admin.js','revoke',arg);break;

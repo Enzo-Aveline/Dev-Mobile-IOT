@@ -80,7 +80,7 @@ Suivre [la recette de la tâche 13](docs/recette-13.md) et relever les preuves d
 
 ## Sécurité et oral
 
-La tâche 14 est préparée dans le [dossier de sécurité](docs/dossier-securite.md) et le [plan oral en sept chapitres](docs/preparation-oral.md). La démonstration finale reste à compléter après l'extension présence/automatisation et sa recette.
+Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI. Le [plan oral](docs/preparation-oral.md) décrit encore l’ancienne version et reste à mettre à jour.
 
 ## Firmware et simulation
 

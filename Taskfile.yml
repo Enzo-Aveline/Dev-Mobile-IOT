@@ -20,6 +20,14 @@ tasks:
       - node scripts/security.cjs up
       - task: qr
 
+  up:local:
+    desc: "Tests locaux uniquement : comme up, sans certificat à installer sur le téléphone (HTTP sur le Wi-Fi)"
+    env:
+      SMARTROOM_LOCAL_HTTP: '1'
+    cmds:
+      - node scripts/security.cjs up
+      - task: qr
+
   down:
     desc: Arrête les services en conservant les données
     cmds:

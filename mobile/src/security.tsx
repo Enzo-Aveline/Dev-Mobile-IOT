@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PrivacyNoticeButton } from './Privacy';
 import { colors } from './components/ui';
@@ -8,9 +8,17 @@ import { roomId, deviceId } from './config';
 export type Grant = { version: number; client: { id: string; role: string; room: string; device: string; prefix: string }; mqtt: { wssUrl: string; clientId: string; username: string; password: string }; api: { url: string; token: string }; expiresIn: number; deadline?: number; refreshToken: string };
 type Saved = { url: string; refreshToken: string };
 const key = 'smartroom.association.v1';
+// Local tests only (task up:local). __DEV__ is false in a compiled app, so production always requires HTTPS.
+const localHttp = __DEV__ && process.env.EXPO_PUBLIC_LOCAL_HTTP === '1';
+const privateHost = /^(10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/;
+function localUrl(u: URL) { return localHttp && u.protocol === 'http:' && privateHost.test(u.hostname); }
+function localGrant(url: string, g: Grant): Grant {
+  const u = new URL(url.trim());
+  return localUrl(u) ? { ...g, api: { ...g.api, url: `http://${u.hostname}:9081` }, mqtt: { ...g.mqtt, wssUrl: `ws://${u.hostname}:9082/mqtt` } } : g;
+}
 function origin(value: string) {
   const u = new URL(value.trim());
-  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) throw new Error('Saisissez une adresse HTTPS sans chemin ni identifiant.');
+  if ((u.protocol !== 'https:' && !localUrl(u)) || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) throw new Error('Saisissez une adresse HTTPS sans chemin ni identifiant.');
   return u.origin;
 }
 function validate(g: Grant) {
@@ -27,13 +35,14 @@ async function call(url: string, route: string, body: object): Promise<Grant> {
     const r = await fetch(origin(url) + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
     if (!r.ok) { const e = new Error(r.status === 401 ? 'Association expirée ou révoquée. Demandez un nouveau code.' : 'Le service d’association est indisponible.'); (e as Error & { status: number }).status = r.status; throw e; }
     const text = await r.text(); if (text.length > 32768) throw new Error('Réponse du service invalide.');
-    const grant = JSON.parse(text); validate(grant); return grant;
+    const grant = JSON.parse(text); validate(grant); return localGrant(url, grant);
   } finally { clearTimeout(timer); }
 }
 export function useAssociation() {
   const [grant, setGrant] = useState<Grant | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [loading, setLoading] = useState(true);
+  const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   async function clear() { configureApi(null); setGrant(null); setSaved(null); await SecureStore.deleteItemAsync(key); }
@@ -45,9 +54,9 @@ export function useAssociation() {
   useEffect(() => {
     let active = true;
     (async () => {
-      try { const value = await SecureStore.getItemAsync(key); if (active && value) setSaved(JSON.parse(value)); }
+      try { const value = await SecureStore.getItemAsync(key); if (active && value) { const previous = JSON.parse(value) as Saved; let usable = true; try { origin(previous.url); } catch { usable = false; } if (usable) setSaved(previous); else await SecureStore.deleteItemAsync(key); } }
       catch { if (active) setError('Stockage sécurisé indisponible. Ouvrez SmartRoom dans Expo Go sur le téléphone.'); }
-      finally { if (active) setLoading(false); }
+      finally { if (active) { setLoading(false); setRestoring(false); } }
     })(); return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -59,7 +68,7 @@ export function useAssociation() {
       catch (e) {
         if (!active) return;
         if ((e as { status?: number }).status === 401) { await clear(); setError('Association expirée ou révoquée. Utilisez un nouveau code.'); }
-        else { setError('Association injoignable : vérifiez le réseau et le certificat SmartRoom.'); renewal = setTimeout(() => setRetry(n => n + 1), 5000); }
+        else { setError('Association injoignable : vérifiez le réseau' + (localHttp ? '.' : ' et le certificat SmartRoom.')); renewal = setTimeout(() => setRetry(n => n + 1), 5000); }
       }
     };
     renewal = setTimeout(renew, grant ? Math.max(500, (grant.deadline || 0) - Date.now() - 60000) : 0);
@@ -71,15 +80,21 @@ export function useAssociation() {
   async function pair(url: string, code: string) {
     setLoading(true); setError('');
     try { if (!/^[A-Za-z0-9_-]{43}$/.test(code.trim())) throw new Error('Recopiez le code d’association à usage unique fourni par le PC.'); await accept(url, await call(url, '/v1/enroll', { code: code.trim() })); }
-    catch (e) { setError(e instanceof Error && e.name !== 'TypeError' && e.name !== 'AbortError' ? e.message : 'Connexion HTTPS impossible. Vérifiez le réseau et installez le certificat SmartRoom.'); }
+    catch (e) { setError(e instanceof Error && e.name !== 'TypeError' && e.name !== 'AbortError' ? e.message : localHttp ? 'Connexion impossible. Vérifiez que le téléphone et le PC sont sur le même réseau.' : 'Connexion HTTPS impossible. Vérifiez le réseau et installez le certificat SmartRoom.'); }
     finally { setLoading(false); }
   }
-  return { grant, loading, error, pair, clear, rejected };
+  return { grant, loading, restoring, associated: !!saved, error, pair, clear, rejected };
+}
+// An associated phone only has to wait: never ask for a new code while its access is being renewed.
+export function ReconnectingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
+  return <SafeAreaView style={s.page}><View style={[s.card, { alignItems: 'center' }]}><ActivityIndicator color={colors.green} size="large"/><Text accessibilityLiveRegion="polite" style={s.text}>Connexion à votre pièce…</Text>
+    {!!association.error && <><Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text><Pressable accessibilityRole="button" onPress={() => { void association.clear(); }}><Text style={s.label}>Dissocier ce téléphone</Text></Pressable></>}
+  </View></SafeAreaView>;
 }
 export function PairingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
   const [url, setUrl] = useState(process.env.EXPO_PUBLIC_ENROLLMENT_URL || ''); const [code, setCode] = useState('');
-  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>Associez ce téléphone à votre installation SmartRoom. Installez d’abord le certificat HTTPS fourni par votre PC et connectez-vous au même réseau.</Text>
-    <Text style={s.label}>Adresse du service HTTPS</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
+  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>{localHttp ? 'Mode test local, connexion non chiffrée. Connectez le téléphone et le PC au même réseau.' : 'Associez ce téléphone à votre installation SmartRoom. Installez d’abord le certificat HTTPS fourni par votre PC et connectez-vous au même réseau.'}</Text>
+    <Text style={s.label}>{localHttp ? 'Adresse du service (test local)' : 'Adresse du service HTTPS'}</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
     <Text style={s.label}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
     {!!association.error && <Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text>}
     <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { const value = code; setCode(''); void association.pair(url, value); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : 'Associer ma pièce'}</Text></Pressable>

@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useAssociation, PairingScreen } from './src/security';
+import { useAssociation, PairingScreen, ReconnectingScreen } from './src/security';
 import { useRoom } from './src/useRoom';
 import { RoomScreen } from './src/RoomScreen';
 import { SettingsScreen } from './src/SettingsScreen';
@@ -18,9 +18,10 @@ export default function App() {
   const [visited, setVisited] = useState<Tab[]>(['room']);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   function navigate(key: Tab) { setTab(key); setVisited(v => v.includes(key) ? v : [...v,key]); scroll.current?.scrollTo({ y: 0, animated: false }); }
+  if (!association.grant && (association.associated || association.restoring)) return <ReconnectingScreen association={association}/>;
   if (!association.grant) return <PairingScreen association={association}/>;
   return <SafeAreaView style={s.safe}><StatusBar style="dark"/><KeyboardAvoidingView style={s.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={s.header}><View style={s.brand}><View style={s.logo}><Icon name="home" color="#fff" size={17}/></View><Text style={s.brandText}>smartroom<Text style={s.brandDot}>.</Text></Text></View><View style={s.connection}><View style={[s.dot, { backgroundColor: room.live ? colors.green : '#BDAD80' }]}/><Text style={s.connectionText}>{room.live ? 'Pièce connectée' : room.ready ? 'En attente de la carte' : 'Reconnexion…'}</Text></View></View>
+    <View style={s.header}><View style={s.brand}><View style={s.logo}><Icon name="home" color="#fff" size={17}/></View><Text style={s.brandText}>smartroom<Text style={s.brandDot}>.</Text></Text></View><View style={s.connection}><View style={[s.dot, { backgroundColor: room.live ? colors.green : '#BDAD80' }]}/><Text style={s.connectionText}>{room.live ? 'Pièce connectée' : room.connecting ? 'Connexion…' : room.ready ? 'En attente de la carte' : 'Reconnexion…'}</Text></View></View>
     <ScrollView ref={scroll} style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={[s.screen, tab !== 'room' && s.hidden]}><RoomScreen room={room} openSettings={() => navigate('settings')}/></View>
       {visited.includes('activity') && <View style={[s.screen, tab !== 'activity' && s.hidden]}><History key={historyRevision}/></View>}

@@ -46,7 +46,21 @@ async function runTests(){
   await assert.rejects(request('/v1/enroll',{code},null));
   console.log('PASS HTTPS trust, valid enrollment and code replay rejection');
   const {grant:mobile}=await enroll('mobile-1');
-  const d=await connect(device),m=await connect(mobile,{},true);
+  // The iPhone announces https://host:port of the WebSocket as its origin; other sites are refused.
+  const m=await connect(mobile,{wsOptions:{ca:fs.readFileSync(path.join(dir,'public/https-ca.pem')),rejectUnauthorized:true,origin:'https://127.0.0.1:24884'}},true);
+  await assert.rejects(connect(mobile,{wsOptions:{ca:fs.readFileSync(path.join(dir,'public/https-ca.pem')),rejectUnauthorized:true,origin:'https://evil.example'}},true));
+  console.log('PASS WSS accepts the iPhone origin and refuses an unknown one');
+  // Last will: the broker announces the device loss to the app.
+  const statusTopic=prefix+'/device/status',will={topic:statusTopic,payload:'offline',qos:1,retain:true};
+  const lost=await connect(device,{will});
+  await new Promise((resolve,reject)=>lost.publish(statusTopic,'online',{qos:1,retain:true},e=>e?reject(e):resolve()));
+  const statuses=[];m.on('message',(topic,data)=>{if(topic===statusTopic)statuses.push(data.toString());});
+  await subscribe(m,statusTopic);await new Promise(r=>setTimeout(r,300));
+  const cut=Date.now();lost.stream.destroy();
+  while(statuses.at(-1)!=='offline'&&Date.now()-cut<5000)await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(statuses,['online','offline']);
+  console.log(`PASS last will: device reported offline ${Date.now()-cut} ms after its connection closed`);
+  const d=await connect(device,{will});
   await assert.rejects(connect(device,{password:'wrong-password'}));
   await assert.rejects(connect(device,{ca:fs.readFileSync(path.join(dir,'public/https-ca.pem'))}));
   await assert.rejects(subscribe(m,prefix+'/#'));
@@ -61,6 +75,7 @@ async function runTests(){
   await new Promise(r=>setTimeout(r,400));assert.equal(forbidden,false);
   console.log('PASS MQTT TLS, WSS, authentication and topic ACLs');
   const renewed=await request('/v1/refresh',{refreshToken:mobile.refreshToken});assert.equal(renewed.status,200);
+  assert.equal((await request('/v1/confirm',{refreshToken:renewed.body.refreshToken})).status,200);
   assert.equal((await request('/v1/refresh',{refreshToken:mobile.refreshToken})).status,401);
   await assert.rejects(connect(mobile));const current=await connect(renewed.body,{},true);
   docker(['exec','-T','enrollment','node','admin.js','revoke','mobile-1']);

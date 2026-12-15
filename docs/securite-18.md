@@ -63,6 +63,12 @@ Le renouvellement est enregistré dans deux blocs EEPROM distincts de ceux des r
 
 Le mobile conserve seulement l’hôte et le renouvellement dans Expo SecureStore. Le mot de passe MQTT et le jeton API restent en mémoire. Aucun secret n’est fourni dans une variable `EXPO_PUBLIC_*`. Une déconnexion/révocation rend les commandes indisponibles et invite à associer à nouveau le téléphone. « Dissocier ce téléphone » efface son stockage local ; pour supprimer aussi les accès serveur, utiliser la révocation ci-dessous.
 
+### Tests locaux sans certificat
+
+`task up:local` remplace `task up` pour tester dans Expo Go sans installer la CA sur le téléphone. Un relais (`compose.local.yaml`, ports 9080 à 9082) reçoit l’app en HTTP/WS et transmet aux services en TLS vérifié. Le code à usage unique, les jetons et les droits restent exigés ; l’Arduino garde sa connexion TLS.
+
+**Le trafic entre le téléphone et le PC n’est pas chiffré : à réserver à un réseau de confiance.** Trois protections évitent son usage en production : commande séparée, refus si l’adresse du PC n’est pas privée, et code mobile actif uniquement en développement (`__DEV__`). `task up` ferme ces ports et rétablit HTTPS. Changer de mode demande une nouvelle association du téléphone.
+
 ## Exploitation
 
 ```bash

@@ -41,6 +41,7 @@ DHT dht(SMARTROOM_DHT_PIN, SMARTROOM_DHT_TYPE);
 const String prefix = SMARTROOM_TOPIC_PREFIX;
 const String pingTopic = prefix + "/probe/ping";
 const String ackTopic = prefix + "/probe/ack";
+const String statusTopic = prefix + "/device/status";
 const String sensorTopic = prefix + "/sensors/room";
 const String presenceTopic = prefix + "/sensors/presence";
 const String lightTopic = prefix + "/sensors/light";
@@ -410,7 +411,10 @@ void maintainMqtt() {
     transport.setCACert(association.ca.c_str());
     mqtt.setServer(association.brokerHost.c_str(),association.brokerPort);
   }
-  if (!association.valid()) { if(mqtt.connected())mqtt.disconnect(); return; }
+  if (!association.valid()) {
+    if (mqtt.connected()) { mqtt.publish(statusTopic.c_str(),"offline",true); mqtt.disconnect(); }
+    return;
+  }
   if (mqtt.connected()) {
     mqtt.loop();
     return;
@@ -426,7 +430,9 @@ void maintainMqtt() {
   Serial.print(association.brokerHost);
   Serial.print(':');
   Serial.println(association.brokerPort);
-  if (!mqtt.connect(association.username.c_str(),association.username.c_str(),association.password.c_str())) {
+  // Last will (LWT): the broker publishes "offline" for us if the connection is lost.
+  if (!mqtt.connect(association.username.c_str(),association.username.c_str(),association.password.c_str(),
+                    statusTopic.c_str(),1,true,"offline")) {
     Serial.print("MQTT connect failed: ");
     Serial.println(mqtt.state());
     Serial.println("Verifier Internet, port 8883 et firmware/certificats WiFiS3");
@@ -445,6 +451,7 @@ void maintainMqtt() {
     return;
   }
   mqttWasConnected = true;
+  mqtt.publish(statusTopic.c_str(),"online",true);
   Serial.println("MQTT connecte ; abonnements retablis");
   publishLamp(false);
   publishLamp(true);
@@ -502,7 +509,8 @@ void setup() {
   association.begin();
   mqtt.setCallback(onMessage);
   transport.setConnectionTimeout(6000);
-  mqtt.setKeepAlive(15);
+  // The broker declares the card lost after 1.5 x this delay without any message.
+  mqtt.setKeepAlive(10);
   mqtt.setSocketTimeout(5);
   if (!mqtt.setBufferSize(2048)) Serial.println("Allocation du tampon MQTT impossible");
 }
