@@ -1,6 +1,6 @@
 # SmartRoom
 
-Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi : température, présence, luminosité, deux lampes et chauffage représentés par la matrice intégrée. Le moteur local et les réglages persistants sont décrits dans [l’automatisation](docs/automatisation-16.md), l’interface dans [la tâche 17](docs/mobile-17.md).
+Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi : température, présence, luminosité, deux lampes et chauffage représentés par la matrice intégrée. Le moteur local et les réglages persistants sont décrits dans [l’automatisation](docs/automatisation-16.md), l’interface dans [la documentation technique](docs/documentation-technique.md#application-mobile).
 
 **Installation courante sécurisée : [tâche 18](docs/securite-18.md).** Arduino → Mosquitto privé → collecteur → InfluxDB ; l’app utilise l’enrôlement, WSS et une API HTTPS authentifiée. Les anciens fichiers ESP32/Wokwi restent des archives du projet et ne sont plus utilisés par ce déploiement.
 
@@ -73,15 +73,15 @@ npx expo export --platform android
 
 ## Collecte des données
 
-Pour installer InfluxDB et lancer le collecteur MQTT, suivre [la procédure de collecte](docs/influxdb.md).
+`task up` lance le collecteur et InfluxDB. Le modèle des données est décrit dans [la documentation technique](docs/documentation-technique.md#collecteur-et-modèle-influxdb).
 
 ## API et historique mobile
 
-Voir [la procédure API](docs/api.md) pour démarrer le serveur et afficher l’historique sur téléphone.
+`task up` lance aussi l’API. Ses routes sont décrites dans [la documentation technique](docs/documentation-technique.md#api-https).
 
 ## Recette complète
 
-Les essais récents sont dans [docs/preuves](docs/preuves/). La [recette de la tâche 13](docs/recette-13.md) décrit l’ancienne version simulée.
+Les essais récents sont dans [docs/preuves](docs/preuves/).
 
 ## Sécurité et oral
 
@@ -103,11 +103,11 @@ pio run
 
 Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED initialement éteinte, commandable par MQTT, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
 
-Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32 et remplir les fichiers indiqués dans [la procédure des capteurs](docs/capteurs-15.md) : `sketch.ino`, `light_sensor.h`, `automation_storage.h`, `AutomationCore.h`, `AutomationProtocol.h`, `diagram.json` et `libraries.txt`. Démarrer la simulation.
+Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32 et remplir ces fichiers : `sketch.ino`, `light_sensor.h`, `automation_storage.h`, `AutomationCore.h`, `AutomationProtocol.h`, `diagram.json` et `libraries.txt`. Démarrer la simulation.
 
 Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque LED avec 220 Ω) ; DHT22 DATA GPIO15, PIR OUT GPIO27, LDR AO GPIO34 ; alimentation 3,3 V et masse commune. Les sorties suivent les règles de la tâche 16 et restent OFF tant que leurs données nécessaires manquent.
 
-Le firmware pilote la LED par MQTT et conserve le test de connexion. Voir [le test LED](docs/led.md) et [la recette MQTT](docs/mqtt.md).
+Le firmware pilote la LED par MQTT et conserve le test de connexion.
 
 ## Références
 

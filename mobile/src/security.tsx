@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PrivacyNoticeButton } from './Privacy';
 import { QrScanner } from './QrScanner';
 import { clearLastState } from './lastState';
-import { colors } from './components/ui';
+import { Button, colors, ui } from './components/ui';
+import { ambiences, RoomScene } from './components/RoomScene';
 import { configureApi, onUnauthorized } from './api';
 import { roomId, deviceId } from './config';
 export type Grant = { version: number; client: { id: string; role: string; room: string; device: string; prefix: string }; mqtt: { wssUrl: string; clientId: string; username: string; password: string }; api: { url: string; token: string }; expiresIn: number; deadline?: number; refreshToken: string };
@@ -92,25 +93,34 @@ export function useAssociation() {
   }
   return { grant, loading, restoring, associated: !!saved, error, pair, clear, rejected };
 }
+// Dissociating needs a new QR code afterwards, so one accidental tap must not be enough.
+export function Unpair({ onConfirm }: { onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={s.link}><Text style={[s.linkText, { color: colors.danger }]}>Dissocier ce téléphone</Text></Pressable>;
+  return <View style={s.unpair}><Text accessibilityLiveRegion="polite" style={[ui.text, { color: colors.danger }]}>Il faudra un nouveau QR code pour vous reconnecter.</Text><View style={{ flexDirection: 'row', gap: 10 }}><View style={{ flex: 1 }}><Button secondary onPress={() => setAsking(false)}>Annuler</Button></View><View style={{ flex: 1 }}><Button onPress={onConfirm}>Dissocier</Button></View></View></View>;
+}
 // An associated phone only has to wait: never ask for a new code while its access is being renewed.
 export function ReconnectingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
-  return <SafeAreaView style={s.page}><View style={[s.card, { alignItems: 'center' }]}><ActivityIndicator color={colors.green} size="large"/><Text accessibilityLiveRegion="polite" style={s.text}>Connexion à votre pièce…</Text>
-    {!!association.error && <><Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text><Pressable accessibilityRole="button" onPress={() => { void association.clear(); }}><Text style={s.label}>Dissocier ce téléphone</Text></Pressable></>}
+  return <SafeAreaView style={s.page}><View style={[s.content, { flex: 1 }]}><ActivityIndicator color={colors.action} size="large"/><Text accessibilityLiveRegion="polite" style={[ui.title, { textAlign: 'center' }]}>Connexion à votre pièce…</Text>
+    {!!association.error && <><Text accessibilityLiveRegion="polite" style={[ui.error, { textAlign: 'center' }]}>{association.error}</Text><Unpair onConfirm={() => { void association.clear(); }}/></>}
   </View></SafeAreaView>;
 }
 export function PairingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
   const [url, setUrl] = useState(process.env.EXPO_PUBLIC_ENROLLMENT_URL || ''); const [code, setCode] = useState('');
   const [scanning, setScanning] = useState(false); const [manual, setManual] = useState(false); const [scanError, setScanError] = useState('');
-  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>{localHttp ? 'Mode test local, connexion non chiffrée. Connectez le téléphone et le PC au même réseau.' : 'Scannez le QR code affiché par votre installation SmartRoom.'}</Text>
-    {scanning && <QrScanner onUnknown={() => setScanError('Ce QR code ne vient pas de SmartRoom.')} onPairing={value => { setScanning(false); setScanError(''); setUrl(value.url); void association.pair(value.url, value.code); }}/>}
-    {!!scanError && <Text accessibilityLiveRegion="polite" style={s.error}>{scanError}</Text>}
-    {!!association.error && <Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text>}
-    <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { setScanError(''); setScanning(v => !v); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : scanning ? 'Fermer l’appareil photo' : 'Scanner le QR code'}</Text></Pressable>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: manual }} onPress={() => setManual(v => !v)} style={s.link}><Text style={s.label}>{manual ? 'Masquer la saisie manuelle' : 'Saisir le code à la main'}</Text></Pressable>
-    {manual && <><Text style={s.label}>{localHttp ? 'Adresse du service (test local)' : 'Adresse du service HTTPS'}</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
-    <Text style={s.label}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
-    <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { const value = code; setCode(''); void association.pair(url, value); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : 'Associer ma pièce'}</Text></Pressable></>}
-    <Text style={s.hint}>Le code expire après 10 minutes. Les accès sont renouvelés automatiquement et peuvent être révoqués depuis le PC.</Text>
-  </View></SafeAreaView>;
+  return <SafeAreaView style={s.page}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    {scanning ? <QrScanner onUnknown={() => setScanError('Ce QR code ne vient pas de SmartRoom.')} onPairing={value => { setScanning(false); setScanError(''); setUrl(value.url); void association.pair(value.url, value.code); }}/>
+      : <View style={s.scene}><RoomScene ambience="night" large small={false} heating={false} occupied={false}/></View>}
+    <View style={{ gap: 8 }}><Text accessibilityRole="header" style={s.title}>Associez votre téléphone</Text><Text style={ui.text}>Affichez le QR code sur l’ordinateur SmartRoom, puis scannez-le. Il sert une seule fois et expire après 10 minutes.</Text></View>
+    {localHttp && <Text style={[ui.text, { color: colors.amber }]}>Mode test local : connexion non chiffrée. Le téléphone et le PC doivent être sur le même réseau.</Text>}
+    {!!scanError && <Text accessibilityLiveRegion="polite" style={ui.error}>{scanError}</Text>}
+    {!!association.error && <Text accessibilityLiveRegion="polite" style={ui.error}>{association.error}</Text>}
+    <Button loading={association.loading} onPress={() => { setScanError(''); setScanning(v => !v); }}>{association.loading ? 'Connexion…' : scanning ? 'Fermer l’appareil photo' : 'Scanner le QR code'}</Button>
+    <Pressable accessibilityRole="button" aria-expanded={manual} onPress={() => setManual(v => !v)} style={s.link}><Text style={s.linkText}>{manual ? 'Masquer la saisie manuelle' : 'Saisir le code à la main'}</Text></Pressable>
+    {manual && <><Text style={ui.cardTitle}>{localHttp ? 'Adresse du service (test local)' : 'Adresse du service HTTPS'}</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443" placeholderTextColor={colors.muted}/>
+    <Text style={ui.cardTitle}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
+    <Button loading={association.loading} onPress={() => { const value = code; setCode(''); void association.pair(url, value); }}>Associer ma pièce</Button></>}
+    <PrivacyNoticeButton/>
+  </ScrollView></SafeAreaView>;
 }
-const s = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24 }, card: { margin: 24, gap: 14 }, title: { color: colors.text, fontSize: 29, fontWeight: '700' }, text: { color: colors.muted, lineHeight: 22 }, label: { color: colors.text, fontWeight: '600' }, link: { minHeight: 44, justifyContent: 'center', alignItems: 'center' }, input: { backgroundColor: '#fff', borderColor: '#DCE3D4', borderWidth: 1, borderRadius: 14, padding: 14, color: colors.text }, button: { backgroundColor: colors.green, borderRadius: 14, padding: 16, alignItems: 'center' }, buttonText: { color: '#fff', fontWeight: '700' }, error: { color: '#9D352B' }, hint: { color: colors.muted, fontSize: 12, lineHeight: 18 } });
+const s = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.bg }, content: { flexGrow: 1, justifyContent: 'center', padding: 20, gap: 16, width: '100%', maxWidth: 600, alignSelf: 'center' }, scene: { borderRadius: 28, overflow: 'hidden', backgroundColor: ambiences.night.bg, paddingTop: 24 }, title: { color: colors.text, fontSize: 30, fontWeight: '700', letterSpacing: -.5 }, link: { minHeight: 48, justifyContent: 'center', alignItems: 'center' }, linkText: { color: colors.action, fontSize: 16, fontWeight: '600' }, unpair: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.ember }, input: { backgroundColor: '#fff', borderColor: colors.off, borderWidth: 1, borderRadius: 14, minHeight: 50, paddingHorizontal: 14, fontSize: 16, color: colors.text } });

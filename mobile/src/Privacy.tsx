@@ -16,7 +16,7 @@ export function PrivacyNoticeButton() {
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <ScrollView contentContainerStyle={{ padding: 24, gap: 18 }}>
           <Text style={ui.title}>Vos données dans SmartRoom</Text>
-          <Text style={ui.text}>Responsable · {notice.controller}</Text>
+          <Text style={ui.text}>Responsable : {notice.controller}</Text>
           <Button secondary onPress={() => { void Linking.openURL('mailto:' + notice.contact); }}>{notice.contact}</Button>
           {[
             ['Pourquoi ces données', notice.purpose], ['Usage prévu', notice.context],
@@ -86,11 +86,11 @@ export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
         const page: ExportPage = await request<ExportPage>('/api/v1/privacy/export?'+params);
         if (page.records.length) await handle.writeBytes(encoder.encode(page.records.map(r=>JSON.stringify(r)).join('\n')+'\n'));
         cursor = page.nextCursor; count += page.records.length;
-        setMessage(`Export en cours · ${count} valeurs`);
+        setMessage(`Export en cours : ${count} valeurs`);
       } while (cursor);
       handle.close(); handle = undefined;
       await Sharing.shareAsync(file.uri,{mimeType:'application/x-ndjson',UTI:'public.plain-text',dialogTitle:'Enregistrer l’historique SmartRoom'});
-      setMessage(`Export préparé · ${count} valeurs. Les copies partagées sont sous votre contrôle.`);
+      setMessage(`Export préparé : ${count} valeurs. Les copies partagées sont sous votre contrôle.`);
     } catch (e) { setError((e as Error).message); setMessage(''); }
     finally { try { handle?.close(); if (file?.exists) await file.delete(); } catch {} setBusy(false); }
   }
@@ -99,13 +99,13 @@ export function PrivacyControls({ onChanged }: { onChanged: () => void }) {
     <Card style={{ gap: 16 }}>
       <PrivacyNoticeButton/>
       <Text style={ui.text}>Historique de toute la pièce conservé {policy?.retentionDays || 30} jours. Les personnes qui utilisent la pièce doivent être informées de la collecte de présence.</Text>
-      <View style={{ flexDirection:'row',alignItems:'center',gap:12 }}><Text style={[ui.text,{flex:1}]}>Enregistrer l’historique</Text><Switch accessibilityLabel="Enregistrer l’historique de toute la pièce" value={policy?.enabled || false} disabled={!policy || busy} onValueChange={v=>{void change(v);}} trackColor={{false:'#DFE4DB',true:colors.green}}/></View>
+      <View style={{ flexDirection:'row',alignItems:'center',gap:12 }}><Text style={[ui.cardTitle,{flex:1}]}>Enregistrer l’historique</Text><Switch accessibilityLabel="Enregistrer l’historique de toute la pièce" value={policy?.enabled || false} disabled={!policy || busy} onValueChange={v=>{void change(v);}} trackColor={{false:colors.off,true:colors.action}}/></View>
       {!policy && <Button secondary onPress={() => { void load(); }}>Charger les options</Button>}
       {policy?.deletionPending && <Text style={ui.error}>Une demande d’effacement est en cours. Les anciennes mesures sont masquées.</Text>}
       <Button secondary loading={busy} disabled={!policy} onPress={() => { void exportHistory(); }}>Exporter les 30 derniers jours</Button>
       <View style={ui.divider}/>
       <Text style={ui.text}>L’effacement supprime l’historique de toute la pièce jusqu’à maintenant. Les nouvelles mesures seront enregistrées si l’option reste active. Saisissez EFFACER pour confirmer.</Text>
-      <TextInput accessibilityLabel="Confirmation d’effacement" value={confirmation} onChangeText={setConfirmation} autoCapitalize="characters" autoCorrect={false} editable={!busy} placeholder="EFFACER" style={{borderWidth:1,borderColor:colors.line,borderRadius:12,padding:12,color:colors.text}}/>
+      <TextInput accessibilityLabel="Confirmation d’effacement" value={confirmation} onChangeText={setConfirmation} autoCapitalize="characters" autoCorrect={false} editable={!busy} placeholder="EFFACER" placeholderTextColor={colors.muted} style={{borderWidth:1,borderColor:colors.off,borderRadius:14,minHeight:50,paddingHorizontal:14,fontSize:16,color:colors.text}}/>
       <Button disabled={!policy || policy.deletionPending || confirmation !== 'EFFACER' || busy} onPress={() => { void erase(); }}>Effacer l’historique de la pièce</Button>
       {!!message && <Text accessibilityLiveRegion="polite" style={ui.text}>{message}</Text>}
       {!!error && <Text accessibilityLiveRegion="polite" style={ui.error}>{error}</Text>}

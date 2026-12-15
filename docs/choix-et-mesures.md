@@ -76,7 +76,17 @@ Ces temps ne valent pas pour un futur serveur distant : ils devront être repris
 | App ouverte, écran allumé | 4 à 9 % | 2 à 5 % | Estimé |
 | App en arrière-plan | Moins de 1 % | Moins de 0,5 % | Estimé : iOS suspend l’app |
 
-Le partage de connexion, qui consomme aussi, n’est pas compris. Ces valeurs restent à vérifier par un relevé réel.
+Le partage de connexion, qui consomme aussi, n’est pas compris. Ces valeurs restent à vérifier par un relevé réel de l’app seule.
+
+**Observé sur nos captures du 15 décembre**, app utilisée et partage de connexion actif :
+
+| Heure | Batterie |
+| --- | --- |
+| 11 h 53 | 71 % |
+| 12 h 00 | 69 % |
+| 12 h 19 | 64 %, téléphone en charge |
+
+Soit 7 points en 26 minutes. Ce n’est pas la consommation de l’app : le partage de connexion et les autres usages sont compris, et l’heure de début de la charge n’est pas connue.
 
 ## 6. Expo, Flutter ou natif
 
@@ -126,7 +136,7 @@ Ce choix n’a pas fait l’objet d’un test comparatif. Avec plusieurs logemen
 ## 9. Ce que nous n’avons pas testé
 
 - Le mode HTTPS complet sur l’iPhone.
-- La consommation de batterie du téléphone (estimée en section 5, pas mesurée) et celle de la carte.
+- La consommation de batterie du téléphone seule (estimée en section 5 ; nos relevés comprennent le partage de connexion) et celle de la carte.
 - VoiceOver et l’agrandissement du texte. Certains textes restent petits (10 à 11 points).
 - La mise à jour à distance de la carte : elle n’existe pas.
 - La précision des lux : le capteur n’est pas étalonné.

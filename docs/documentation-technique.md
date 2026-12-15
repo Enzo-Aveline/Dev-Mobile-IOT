@@ -966,7 +966,7 @@ Les tests `live-services.cjs` modifient l’association mobile réelle. Leur ex�
 
 ### Intégration continue
 
-Le fichier `.github/workflows/ci.yml` décrit trois travaux : tests et audit des services, vérification et export de l’app, test d’intégration de la sécurité. Le déploiement automatique n’existe pas. **Au 15 décembre, cette CI est écrite mais n’a pas encore été exécutée sur GitHub.**
+Le fichier `.github/workflows/ci.yml` décrit trois travaux : tests et audit des services, vérification et export de l’app, test d’intégration de la sécurité. Le déploiement automatique n’existe pas. **Le 15 décembre, elle a réussi deux fois sur la branche `develop`, en une minute environ.**
 
 ### Preuves du 15 décembre 2026
 
@@ -1039,7 +1039,7 @@ Une sauvegarde utile doit pouvoir être restaurée avec les règles d’effaceme
 | Granularité d’historique | États d’équipements relevés périodiquement, modes et raisons via le chemin connecté |
 | Secrets de la carte | Extraction possible avec accès physique à l’EEPROM |
 | Mise à jour de la carte | Par câble USB, pas de mise à jour à distance (OTA) |
-| Batterie | Consommation de l’app estimée, non mesurée |
+| Batterie | Consommation de l’app seule estimée, non mesurée |
 | Autorisations | Une pièce et une identité mobile actives dans la configuration standard |
 | Sauvegardes | Expiration automatisée, création récurrente et copie externe à organiser |
 | Confidentialité | Exports et copies externes à suivre, cadre à réévaluer pour des tiers |
@@ -1084,10 +1084,10 @@ Dans le navigateur InfluxDB, `_measurement` est le nom de la série, `_field` le
 - [Procédure de sécurité et confidentialité](securite-18.md)
 - [Adaptation matérielle UNO R4 WiFi](../hardware/uno-r4-smartroom/README.md)
 - [Automatisation locale](automatisation-16.md)
-- [Interface mobile](mobile-17.md)
+- [Dossier de sécurité](dossier-securite.md)
 - [Choix techniques et mesures](choix-et-mesures.md)
 - [Dossier de mise en production](plan-production.md)
 - [Validations et résultats](validation.md)
 - [Notice intégrée à l’application](../shared/privacy/notice.json)
 
-Les contrats décrits dans ce document sont vérifiables dans le firmware physique, `shared/SmartRoomAutomation`, `collector/`, `api/`, `enrollment/` et les deux fichiers Compose sécurisés. Les guides historiques conservent la chronologie des étapes précédentes du projet.
+Les contrats décrits dans ce document sont vérifiables dans le firmware physique, `shared/SmartRoomAutomation`, `collector/`, `api/`, `enrollment/` et les deux fichiers Compose sécurisés. Les guides des étapes précédentes ont été retirés ; ils restent dans l’historique Git.

@@ -1,5 +1,5 @@
 ESTIMATION, PAS UNE MESURE - 15 décembre 2026
-Aucune décharge de batterie n'a été relevée.
+Aucun essai contrôlé de l'app seule n'a été fait. Relevés bruts en fin de fichier.
 
 Source (Apple, vidéo en streaming, autonomie maximale annoncée) :
 - iPhone 16 Pro : 22 h  https://support.apple.com/en-us/121031
@@ -12,3 +12,12 @@ Hypothèse : app ouverte = entre 1 et 2 fois une vidéo en streaming.
   Par heure : 3,7 % à 9 %, arrondi à 4 à 9 %. En 30 min : 2 à 5 %.
 Hypothèse : en arrière-plan, iOS suspend l'app. Moins de 1 % par heure.
 Non compris : partage de connexion, batterie usée, Expo Go en développement.
+
+RELEVÉS BRUTS - pourcentages lus sur les captures de l'iPhone, 15 décembre 2026
+11:53  71 %
+11:54  70 %
+11:58  70 % puis 69 %
+12:00  69 %
+12:19  64 %  
+Conditions : app utilisée, partage de connexion actif.
+Écart : 7 points en 26 min. Ne mesure pas l'app seule.

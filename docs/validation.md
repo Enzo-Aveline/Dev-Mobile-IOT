@@ -39,4 +39,4 @@ L’export a été vérifié sur deux pages consécutives du bucket réel, sans 
 
 Les résultats datés sont dans [docs/preuves](preuves/) et expliqués dans [choix et mesures](choix-et-mesures.md).
 
-Restent non validés : le mode HTTPS sur iPhone, la mise à jour à distance de la carte, la consommation de batterie (estimée seulement), VoiceOver, l’exécution de la CI sur GitHub et le déploiement sur un VPS.
+Restent non validés : le mode HTTPS sur iPhone, la mise à jour à distance de la carte, la consommation de batterie (estimée seulement), VoiceOver et le déploiement sur un VPS. La CI a réussi sur GitHub le 15 décembre (branche `develop`).

@@ -129,7 +129,7 @@ Cette norme définit des exigences de base pour les objets connectés grand publ
 ## 7. Limites et priorités
 
 1. **Passer sur un VPS** avec un domaine et un certificat public, puis valider le parcours HTTPS complet sur iPhone.
-2. **Faire tourner l’intégration continue** : tests et audit sont écrits dans `.github/workflows/ci.yml`, mais pas encore exécutés sur GitHub.
+2. **Garder l’intégration continue au vert** : tests et audit ont réussi sur GitHub le 15 décembre. Le déploiement reste manuel.
 3. **Prévoir des mises à jour à distance signées** pour l’objet : c’est l’écart le plus net avec la norme.
 4. **Exploiter les journaux** : ils existent, mais personne n’est alerté en cas de connexions refusées répétées.
 

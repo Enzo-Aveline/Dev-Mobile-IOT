@@ -46,7 +46,7 @@ task automation:auto
 task automation:test
 ```
 
-`status` demande une réponse actuelle avec identifiant unique, puis affiche les décisions et la configuration. Un snapshot retenu ne suffit pas à valider la connexion. `auto` annule immédiatement les priorités manuelles des lampes et du chauffage. L'interface mobile des réglages et de ces décisions est [implémentée dans la tâche 17](mobile-17.md) ; les boutons existants des lampes restent utilisables.
+`status` demande une réponse actuelle avec identifiant unique, puis affiche les décisions et la configuration. Un snapshot retenu ne suffit pas à valider la connexion. `auto` annule immédiatement les priorités manuelles des lampes et du chauffage. L'interface mobile des réglages et de ces décisions est décrite dans [la documentation technique](documentation-technique.md#application-mobile) ; les boutons existants des lampes restent utilisables.
 
 ## Contrats MQTT version 1
 
@@ -113,7 +113,7 @@ Raisons d'éclairage : `manual`, `presence_unknown`, `absence`, `clock_invalid`,
 
 InfluxDB reçoit `room_automation` avec états, consigne, occupation, validités, modes, raisons et révision ; `heating_state` conserve aussi les changements du voyant. Pour une valeur inconnue, le champ numérique/booléen est omis et son champ `_valid` est faux. Les chaînes utilisent `stringField`, les booléens `booleanField` : aucune moyenne de booléens.
 
-L'API de lecture expose notamment `heating`, `setpoint`, `setpoint_valid`, `occupied`, `occupied_valid`, `mode`, `lighting_reason`, `heating_reason`, `clock_valid`, `config_revision`. Lire `occupied_valid`/`setpoint_valid` avec la valeur correspondante pour ne pas interpréter une ancienne valeur comme connue. Les décisions sont rafraîchies toutes les cinq secondes et périmées après vingt secondes. La [tâche 17](mobile-17.md) raccorde maintenant les réglages à l’API et aux écrans mobiles.
+L'API de lecture expose notamment `heating`, `setpoint`, `setpoint_valid`, `occupied`, `occupied_valid`, `mode`, `lighting_reason`, `heating_reason`, `clock_valid`, `config_revision`. Lire `occupied_valid`/`setpoint_valid` avec la valeur correspondante pour ne pas interpréter une ancienne valeur comme connue. Les décisions sont rafraîchies toutes les cinq secondes et périmées après vingt secondes. L’[application mobile](documentation-technique.md#application-mobile) raccorde maintenant les réglages à l’API et aux écrans mobiles.
 
 ## Vérifications reproductibles
 

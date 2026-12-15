@@ -27,4 +27,4 @@ export function QrScanner({ onPairing, onUnknown }: { onPairing: (value: Pairing
     }}/>
   </View>;
 }
-const s = StyleSheet.create({ box: { gap: 14 }, text: { color: colors.muted, lineHeight: 22 }, frame: { height: 300, borderRadius: 22, overflow: 'hidden', backgroundColor: '#1B2422' } });
+const s = StyleSheet.create({ box: { gap: 14 }, text: { color: colors.muted, fontSize: 15, lineHeight: 21 }, frame: { height: 300, borderRadius: 28, overflow: 'hidden', backgroundColor: '#12363B' } });

@@ -8,24 +8,39 @@ Soutenance du 16 décembre 2026, 30 minutes, Enzo et Frize. Les phrases sont des
 
 ## Déroulé
 
-Hypothèse : 22 minutes de présentation avec démo, 8 minutes de questions. À adapter si le jury annonce un autre partage.
+Hypothèse : environ 21 minutes de présentation avec démo, 9 minutes de questions. À adapter si le jury annonce un autre partage.
 
 | Temps | Slide | Qui | Message à faire passer |
 | --- | --- | --- | --- |
-| 0:00 – 1:00 | 1. Titre | Enzo | Qui nous sommes, qui a fait quoi |
-| 1:00 – 2:30 | 2. Problème | Enzo | Une maison connectée ne doit pas s’arrêter quand le réseau tombe |
-| 2:30 – 4:00 | 3. Montage | Enzo | Vraie carte, vrais capteurs. Les lampes et le chauffage sont représentés par la matrice |
-| 4:00 – 5:30 | 4. Règles | Enzo | La carte décide, l’humain garde la priorité 5 minutes |
-| 5:30 – 7:30 | 5. Architecture | Frize | Suivre une commande, puis une mesure |
-| 7:30 – 9:30 | 6. Choix | Enzo | Expo, MQTT et InfluxDB : une raison et une limite pour chacun |
-| 9:30 – 11:30 | 7. Résultats | Enzo | 74 contre 100, 10 sur 10, 14,5 s, 81 ms |
-| 11:30 – 16:30 | 8. Démo | Enzo pilote, Frize commente | Voir plus bas |
-| 16:30 – 19:00 | 9. Sécurité | Frize | Rôles séparés, attaques testées, lab contre production |
-| 19:00 – 20:30 | 10. Limites et suite | Frize | Ce qui manque et dans quel ordre |
-| 20:30 – 22:00 | 11. Synthèse | Les deux | Chacun une limite et une amélioration |
-| 22:00 – 30:00 | Questions | Les deux | Celui qui a fait la partie répond, l’autre complète |
+| 0:00 – 0:30 | 1. Titre | Enzo | Qui nous sommes, qui a fait quoi |
+| 0:30 – 1:15 | 2. Problème | Enzo | Une maison connectée ne doit pas s’arrêter quand le réseau tombe |
+| 1:15 – 2:00 | 3. Montage | Enzo | Vraie carte, vrais capteurs. Les lampes et le chauffage sont représentés par la matrice |
+| 2:00 – 2:45 | 4. Règles | Enzo | La carte décide, l’humain garde la priorité 5 minutes |
+| 2:45 – 4:00 | 5. Architecture actuelle | Frize | Chaque boîte en une phrase |
+| 4:00 – 4:30 | 6. Architecture de production | Frize | Le VPS remplace le PC. C’est la cible, pas encore en service |
+| 4:30 – 5:15 | 7. Trajet d’une commande | Enzo | L’app affiche « allumée » seulement après la réponse de la carte |
+| 5:15 – 6:00 | 8. Trajet d’une mesure | Enzo | La carte garde la mesure jusqu’au « bien reçu » |
+| 6:00 – 6:45 | 9. Passerelle | Frize | Le vigile : il chiffre, vérifie et coupe |
+| 6:45 – 7:45 | 10. Choix | Enzo | Une raison et une limite pour chaque choix |
+| 7:45 – 8:30 | 11. Pannes | Enzo | Chaque panne a une réponse claire |
+| 8:30 – 9:00 | 12. Captures de l’iPhone | Enzo | L’app ne montre pas une vieille valeur comme actuelle |
+| 9:00 – 9:30 | 13. Logs du broker | Enzo | Le broker coupe la carte muette, puis elle revient seule |
+| 9:30 – 10:30 | 14. Résultats | Enzo | 74 contre 100, 10 sur 10, 14,5 s, 81 ms |
+| 10:30 – 11:30 | 15. L’app au quotidien | Enzo | Cycle de vie, hors ligne, permission, contrastes, batterie |
+| 11:30 – 16:30 | 16. Démo | Enzo pilote, Frize commente | Voir plus bas |
+| 16:30 – 17:15 | 17. Sécurité | Frize | Quatre identités, droits séparés, lab contre production |
+| 17:15 – 18:00 | 18. Attaques | Frize | Ce que nous avons tenté, et le défaut trouvé |
+| 18:00 – 18:45 | 19. QR code | Frize | Une seule utilisation, 10 minutes |
+| 18:45 – 19:15 | 20. Données personnelles | Frize | La présence révèle des habitudes |
+| 19:15 – 20:00 | 21. Où nous en sommes | Frize | Testé, écrit, pas encore testé |
+| 20:00 – 20:30 | 22. Ce qui manque | Les deux | L’ordre des prochaines étapes |
+| 20:30 – 21:15 | 23. Synthèse | Les deux | Deux résultats, puis chacun une limite et une amélioration |
+| 21:15 – 30:00 | Questions | Les deux | Celui qui a fait la partie répond, l’autre complète |
+| Sur question | 24 à 26. Annexes | Selon le sujet | Trois gestes, étapes de mise en production, sauvegarde |
 
-**En retard ?** Raccourcir les règles (slide 4), jamais la démo ni les résultats.
+**En retard ?** Passer vite les slides 4, 9, 19 et 20. Ne jamais couper la démo, les résultats ni la slide 21.
+
+**Mot à ne pas dire :** « c’est en production ». Dire « en production, ce sera ainsi », puis montrer la slide 21.
 
 ## Démo, 5 minutes
 
@@ -36,7 +51,11 @@ Hypothèse : 22 minutes de présentation avec démo, 8 minutes de questions. À 
 | 3 | Réchauffer le capteur au-dessus de 28 °C | « L’alerte apparaît sur une mesure réelle » |
 | 4 | Débrancher la carte, attendre environ 15 s | « Le broker répond toujours : c’est la carte qui manque, et l’app le dit » |
 | 5 | Pendant l’attente, montrer l’historique | « Les anciennes mesures restent consultables » |
-| 6 | Rebrancher | « Elle revient sans être réassociée » |
+| 6 | Frize lance `task broker:logs` | « Le broker a écrit exceeded timeout : il a coupé la carte muette » |
+| 7 | Rebrancher | « Elle revient sans être réassociée » |
+| 8 | Quitter l’app 10 s, puis y revenir | « iOS l’a suspendue. Elle rouvre une session sans nouveau QR code » |
+
+L’étape 8 est à essayer la veille : elle est codée, mais nous ne l’avons pas encore observée méthodiquement sur l’iPhone.
 
 La durée du retour n’a pas été mesurée : continuer à parler, ne pas annoncer un chiffre.
 
@@ -83,7 +102,7 @@ Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier
 - **Pourquoi 15 secondes ?** C’est 1,5 fois le délai de 10 s annoncé par la carte. Plus court, un Wi-Fi faible donnerait de fausses alertes.
 - **Que fait la carte sans réseau ?** Elle applique ses règles et garde 128 relevés, environ 10 minutes.
 - **Pourquoi ne pas mettre les commandes en attente hors ligne ?** Un chauffage allumé une heure trop tard serait une surprise. L’app bloque et l’explique.
-- **Et la batterie ?** Pas mesurée, seulement estimée : 4 à 9 % par heure, app ouverte. On part de l’autonomie vidéo annoncée par Apple et on suppose une à deux fois cette consommation.
+- **Et la batterie ?** Nos captures montrent 71 % à 11 h 53 et 64 % à 12 h 19, soit 7 points en 26 minutes. Mais le partage de connexion était actif, et le téléphone était en charge au dernier relevé : ce n’est pas la consommation de l’app. Pour l’app seule, nous avons une estimation, 4 à 9 % par heure, à partir des chiffres d’Apple.
 - **Qu’est-ce qui serait différent avec une simulation ?** Nous n’aurions pas eu de vraie coupure électrique à mesurer, ni un capteur de lumière à étalonner.
 
 ### Sécurité et production (Frize)
@@ -94,7 +113,7 @@ Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier
 - **Docker suffit-il pour la sécurité ?** Non. Il isole les services. Les droits, le chiffrement et les mots de passe restent nécessaires.
 - **RGPD : où est la donnée personnelle ?** La présence révèle des habitudes. D’où 30 jours maximum, export, suspension et effacement dans l’app.
 - **Êtes-vous conformes à ETSI EN 303 645 ?** Non, c’est une auto-évaluation. Le principal écart est la mise à jour à distance.
-- **Votre CI fonctionne-t-elle ?** Elle est écrite : tests, audit, intégration. Donner son état réel du jour. Le déploiement reste manuel.
+- **Votre CI fonctionne-t-elle ?** Oui : le 15 décembre, elle a réussi deux fois sur GitHub, en une minute environ. Elle lance les tests, l’audit des dépendances et l’essai de sécurité. Le déploiement reste manuel.
 - **Pourquoi InfluxDB ?** Des mesures datées toutes les 5 s et une suppression automatique à 30 jours. Pour des comptes, nous ajouterions une base relationnelle.
 - **Combien coûte la production ?** 99 dollars par an pour Apple, certificat gratuit. Nous avons déjà le VPS ; le prix du domaine est à relever.
 - **Avez-vous déjà déployé ?** Non. Le VPS existe et le dossier de mise en production est écrit. La sauvegarde et la restauration ont été essayées sur le PC : 138 417 valeurs avant et après.
