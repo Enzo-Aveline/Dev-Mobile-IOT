@@ -95,6 +95,13 @@ if ! castor prod:up; then
   castor prod:up
 fi
 
+log "Sauvegarde automatique (toutes les 3 heures, conservée 7 jours)"
+command -v crontab >/dev/null 2>&1 || { sudo apt-get update -y >/dev/null && sudo apt-get install -y cron >/dev/null && sudo systemctl enable --now cron; }
+cron_line="0 */3 * * * cd $APP_DIR && bash scripts/server/backup.sh cron"
+{ crontab -l 2>/dev/null | grep -v 'scripts/server/backup.sh' || true; echo "$cron_line"; } | crontab -
+echo "Tâche cron installée : $cron_line"
+bash scripts/server/backup.sh run || echo "Première sauvegarde impossible pour l'instant : relancer avec « castor prod:backup »."
+
 log "Contrôles"
 sleep 5
 curl -fsS --max-time 15 "https://$DOMAIN/health" && echo " <- https://$DOMAIN/health OK" \
@@ -111,6 +118,8 @@ Autres commandes (avec SECURITY_HOST=$DOMAIN) :
   castor prod:code arduino-1     # code d'association de la carte (10 min)
   castor prod:pair               # QR code du téléphone
   castor prod:revoke mobile-1    # révoquer un accès
+  castor prod:check              # vérifier toute la production (✓ / ✗)
+  castor prod:backup | prod:backups | prod:backup:verify   # sauvegardes
   castor list                    # toutes les commandes
-Sauvegarder .security/ et infra/.env hors du serveur (chiffré). Ne jamais les mettre dans Git.
+Les sauvegardes sont sur ce serveur (.security/backups) : pour survivre à sa perte, en copier ailleurs, chiffrées. Ne jamais mettre .security/ ni infra/.env dans Git.
 EOF

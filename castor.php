@@ -325,3 +325,27 @@ function prod_revoke(#[AsArgument(description: 'arduino-1 | mobile-1 | api-1 | c
 {
     security('revoke ' . escapeshellarg($principal), ['SMARTROOM_PROD' => '1']);
 }
+
+#[AsTask(name: 'backup', namespace: 'prod', description: 'Production : sauvegarde maintenant la base InfluxDB et les secrets (7 jours)')]
+function prod_backup(): void
+{
+    sh('bash scripts/server/backup.sh run');
+}
+
+#[AsTask(name: 'backups', namespace: 'prod', description: 'Production : liste les sauvegardes (date, âge, taille)')]
+function prod_backups(): void
+{
+    sh('bash scripts/server/backup.sh list');
+}
+
+#[AsTask(name: 'backup:verify', namespace: 'prod', description: 'Production : contrôle la dernière sauvegarde (âge, archives lisibles, fichiers clés)')]
+function prod_backup_verify(): void
+{
+    sh('bash scripts/server/backup.sh verify');
+}
+
+#[AsTask(name: 'check', namespace: 'prod', description: 'Production : vérifie tout d’un coup (services, HTTPS, ports, MQTT, certificat, disque, sauvegardes)')]
+function prod_check(): void
+{
+    sh('bash scripts/server/check.sh');
+}

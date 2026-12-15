@@ -260,3 +260,23 @@ tasks:
       SMARTROOM_PROD: '1'
     cmds:
       - 'node scripts/security.cjs revoke {{.CLI_ARGS}}'
+
+  prod:backup:
+    desc: "Production : sauvegarde maintenant la base InfluxDB et les secrets (7 jours)"
+    cmds:
+      - bash scripts/server/backup.sh run
+
+  prod:backups:
+    desc: "Production : liste les sauvegardes (date, âge, taille)"
+    cmds:
+      - bash scripts/server/backup.sh list
+
+  prod:backup:verify:
+    desc: "Production : contrôle la dernière sauvegarde (âge, archives lisibles, fichiers clés)"
+    cmds:
+      - bash scripts/server/backup.sh verify
+
+  prod:check:
+    desc: "Production : vérifie tout d’un coup (services, HTTPS, ports, MQTT, certificat, disque, sauvegardes)"
+    cmds:
+      - bash scripts/server/check.sh
