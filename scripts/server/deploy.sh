@@ -6,16 +6,16 @@
 #
 # Variables :
 #   DOMAIN      obligatoire : nom de domaine qui pointe déjà vers ce serveur (enregistrement A)
-#   REPO_URL    dépôt Git (défaut : git@github.com:Enzo-Aveline/Dev-Mobile-IOT.git)
+#   REPO_URL    dépôt Git (défaut : HTTPS public ; pour un dépôt privé, utiliser l'adresse git@github.com:...)
 #   REF         branche ou étiquette à installer (défaut : develop)
 #   APP_DIR     dossier du projet (défaut : /opt/smartroom)
 #
-# Premier lancement : le script génère une clé de dépôt, l'affiche, puis s'arrête.
-# L'ajouter comme « Deploy key » en lecture seule sur GitHub, puis relancer le même ordre.
+# Dépôt public : aucune clé nécessaire. Dépôt privé : le script génère une clé, l'affiche et s'arrête ;
+# l'ajouter comme « Deploy key » en lecture seule sur GitHub, puis relancer.
 # Les secrets restent dans .security/ et infra/.env : jamais dans Git.
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-git@github.com:Enzo-Aveline/Dev-Mobile-IOT.git}"
+REPO_URL="${REPO_URL:-https://github.com/Enzo-Aveline/Dev-Mobile-IOT.git}"
 REF="${REF:-develop}"
 APP_DIR="${APP_DIR:-/opt/smartroom}"
 DOMAIN="${DOMAIN:-}"
@@ -37,22 +37,18 @@ if [ -n "$server_ip" ] && [ "$domain_ip" != "$server_ip" ]; then
   die "le domaine ne pointe pas vers ce serveur ($domain_ip au lieu de $server_ip). Caddy ne pourra pas obtenir son certificat."
 fi
 
-log "Clé de dépôt GitHub (lecture seule)"
-key="$HOME/.ssh/smartroom_deploy"
-if [ ! -f "$key" ]; then
-  ssh-keygen -t ed25519 -N "" -C "smartroom-deploy@$(hostname)" -f "$key" >/dev/null
-fi
-if ! grep -q 'Host github.com' "$HOME/.ssh/config" 2>/dev/null; then
-  { echo 'Host github.com'; echo "  IdentityFile $key"; echo '  IdentitiesOnly yes'; echo '  StrictHostKeyChecking accept-new'; } >> "$HOME/.ssh/config"
-  chmod 600 "$HOME/.ssh/config"
-fi
-
 case "$REPO_URL" in
-  git@github.com:*)
+  git@*)
+    log "Clé de dépôt GitHub (lecture seule, dépôt privé)"
+    key="$HOME/.ssh/smartroom_deploy"
+    [ -f "$key" ] || ssh-keygen -t ed25519 -N "" -C "smartroom-deploy@$(hostname)" -f "$key" >/dev/null
+    if ! grep -q 'Host github.com' "$HOME/.ssh/config" 2>/dev/null; then
+      { echo 'Host github.com'; echo "  IdentityFile $key"; echo '  IdentitiesOnly yes'; echo '  StrictHostKeyChecking accept-new'; } >> "$HOME/.ssh/config"
+      chmod 600 "$HOME/.ssh/config"
+    fi
     if ! ssh -T -o BatchMode=yes git@github.com 2>&1 | grep -qi 'successfully authenticated'; then
       echo
-      echo "Ajouter cette clé publique comme « Deploy key » (lecture seule) sur le dépôt GitHub"
-      echo "(Settings → Deploy keys → Add deploy key, laisser « Allow write access » décoché) :"
+      echo "Ajouter cette clé publique comme « Deploy key » (lecture seule) sur le dépôt GitHub :"
       echo
       cat "$key.pub"
       echo
