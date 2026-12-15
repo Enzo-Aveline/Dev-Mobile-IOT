@@ -1,0 +1,9 @@
+Commande : task broker:logs (après redémarrage du broker, heures UTC)
+2026-12-15T10:29:51: New client connected from 172.22.0.4:41846 as arduino-1-40bdb0a3708e (p2, c1, k15, u'arduino-1-40bdb0a3708e').
+2026-12-15T10:29:52: New client connected from 172.22.0.3:51522 as sr-enrollment-admin (p2, c1, k60, u'enrollment-admin').
+2026-12-15T10:29:53: New client connected from 172.22.0.4:43020 as api-1-d2cca8fc8476 (p2, c1, k15, u'api-1-d2cca8fc8476').
+2026-12-15T10:29:53: New client connected from 172.22.0.4:43036 as collector-1-f07dda4795d7 (p2, c1, k60, u'collector-1-f07dda4795d7').
+2026-12-15T10:32:46: New client connected from 172.22.0.4:58096 as api-1-d2cca8fc8476 (p2, c1, k15, u'api-1-d2cca8fc8476').
+2026-12-15T10:32:46: New client connected from 172.22.0.4:58106 as collector-1-f07dda4795d7 (p2, c1, k60, u'collector-1-f07dda4795d7').
+2026-12-15T10:32:47: New client connected from 172.22.0.3:46080 as sr-enrollment-admin (p2, c1, k60, u'enrollment-admin').
+2026-12-15T10:32:50: New client connected from 172.22.0.4:58108 as arduino-1-40bdb0a3708e (p2, c1, k15, u'arduino-1-40bdb0a3708e').

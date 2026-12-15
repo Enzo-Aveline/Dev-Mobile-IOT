@@ -1,5 +1,7 @@
 # Tâche 06 — Température et humidité MQTT
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 Le firmware lit le DHT22 et publie toutes les 5 secondes de temps simulé sur `smartroom/demo-7e4c918b/sensors/room` :
 
 ```json

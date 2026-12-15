@@ -1,5 +1,7 @@
 # Tâche 05 — LED commandée par MQTT
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 ## Utilisation avec Wokwi
 
 1. Copier tout `firmware/src/main.cpp` dans `sketch.ino`.

@@ -1,6 +1,6 @@
 # Documentation technique SmartRoom
 
-Version documentaire du 27 novembre 2026. Le document décrit le code du dépôt à cette date et l’installation physique Arduino UNO R4 WiFi, avec ses huit services Docker et son application Expo.
+Version documentaire du 15 décembre 2026. Le document décrit le code du dépôt à cette date et l’installation physique Arduino UNO R4 WiFi, avec ses huit services Docker (neuf en mode local, avec le relais `local-http`) et son application Expo.
 
 Il s’adresse aux développeurs, à la personne qui exploite l’installation et aux lecteurs du projet pédagogique. Les exemples JSON illustrent des formats avec des valeurs fictives. Les adresses `HOTE_PC` et les identifiants entre chevrons doivent être remplacés dans l’environnement concerné.
 
@@ -332,7 +332,7 @@ Le démarrage initialise le port USB à 115 200 bauds, la RTC, les réglages sau
 | Nouvelle tentative d’association Arduino | 15 s |
 | Acquisition périodique | 5 s visées |
 | Réévaluation locale | 100 ms visées |
-| MQTT keepalive | 15 s |
+| MQTT keepalive de la carte | 10 s |
 | MQTT socket timeout | 5 s |
 | Connexion TLS MQTT | 6 s |
 | Tampon MQTT alloué | 2 048 octets |
@@ -366,11 +366,13 @@ Les topics sont placés sous un préfixe propre à l’installation. Le modèle 
 | `P/automation/ack` | Carte | Résultat corrélé d’une commande | Non |
 | `P/history/sample` | Carte | Relevé historique horodaté | Non |
 | `P/history/ack` | Collecteur | Horodatage de l’entrée traitée | Non |
+| `P/device/status` | Carte, ou broker à sa place (LWT) | `online` ou `offline` | Oui |
 | `P/probe/ping` | Mobile | Identifiant de test de la carte | Non |
 | `P/probe/ack` | Carte | Retour de cet identifiant | Non |
-| `P/mobile-check/<username>` | Mobile | Test autorisé sur son propre topic | Non |
 
-Le mobile et l’API publient leurs commandes en QoS 1. La bibliothèque PubSubClient utilisée par la carte publie les messages en QoS 0. Le tampon historique possède son propre acquittement applicatif.
+Le mobile et l’API publient leurs commandes en QoS 1. La bibliothèque PubSubClient utilisée par la carte publie les messages en QoS 0. Le tampon historique possède son propre acquittement applicatif. Les mesures qui justifient ces choix sont dans [choix et mesures](choix-et-mesures.md).
+
+La carte déclare un message de dernière volonté (LWT) à sa connexion. Si elle disparaît, le broker publie `offline` sur `P/device/status`. À une coupure électrique réelle, la perte a été déclarée en 14,5 s, pour une limite théorique de 15 s (1,5 fois le keepalive).
 
 ### Mesure directe
 
@@ -640,7 +642,7 @@ Les enregistrements portent `time`, `measurement`, `field`, `value`, `device` et
 
 | Écran | Responsabilité |
 | --- | --- |
-| Association | Hôte HTTPS, code à usage unique et notice de confidentialité |
+| Association | QR code (ou saisie du code), notice de confidentialité ; la caméra n’est demandée qu’au moment du scan |
 | Pièce | Mesures, occupation, état de connexion et commandes des équipements |
 | Activité | Mesures graphiques et événements historiques |
 | Réglages | Consignes, horaires, délais, diagnostics et confidentialité |
@@ -653,11 +655,22 @@ Le téléphone utilise MQTT 3.1.1 sur WSS. Le client tente une reconnexion toute
 
 Les échantillons portent un instant de réception et un numéro de session. Une information est fraîche si la session correspond à la connexion courante, si les abonnements sont prêts et si son âge est inférieur ou égal à vingt secondes. La disponibilité de la pièce repose sur un état d’automatisation frais.
 
-Une interruption annule les commandes en attente. Le retour au premier plan relance le contrôle de l’association et la session MQTT. Le diagnostic propose un échange avec la carte ou un test limité au service MQTT.
+Une interruption annule les commandes en attente. Le retour au premier plan relance le contrôle de l’association et la session MQTT. Le diagnostic propose un échange avec la carte, un test limité au service MQTT et une mesure de latence sur 20 échanges, en QoS 0 ou 1.
+
+L’écran Pièce distingue deux pannes différentes :
+
+| Affichage | Signification |
+| --- | --- |
+| Pièce connectée | Service joint et état récent de la carte |
+| Connexion… | Connexion en cours |
+| Service injoignable | Le broker ne répond pas, l’état de la carte est inconnu |
+| Carte hors ligne | Le broker répond et signale la perte de la carte |
+
+Sans connexion, l’app affiche le dernier état connu avec son heure. Les commandes restent bloquées : aucune n’est mise en attente pour être envoyée plus tard, car allumer un chauffage avec une heure de retard serait une erreur.
 
 ### Stockage et export sur le téléphone
 
-SecureStore conserve l’adresse de l’association et le jeton de renouvellement. Les accès API et MQTT temporaires restent dans l’état mémoire de l’application. Sur iOS, l’option choisie est `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. [Documentation Expo SecureStore](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/).
+SecureStore conserve l’adresse de l’association, le jeton de renouvellement et le dernier état connu de la pièce. Ce dernier état est effacé à la dissociation. Les accès API et MQTT temporaires restent dans l’état mémoire de l’application. Sur iOS, l’option choisie est `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. [Documentation Expo SecureStore](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/).
 
 L’export écrit un fichier temporaire NDJSON dans le cache, par pages. Sa première ligne contient les métadonnées, la période, la notice et l’état public de confidentialité. La feuille de partage native permet de choisir une destination. Le fichier temporaire est supprimé au retour de cette feuille, sous réserve de l’exécution normale du processus.
 
@@ -670,11 +683,11 @@ Le partage de fichier de ce parcours cible le téléphone. Une copie déjà enre
 | Identité | Rôle | Publication MQTT | Réception MQTT |
 | --- | --- | --- | --- |
 | `arduino-1` | `device` | Capteurs, états, ACK et relevés historiques | Commandes, réglages et ACK historiques |
-| `mobile-1` | `mobile` | Commandes des équipements, ping et test personnel | États autorisés, capteurs et réponse de test |
+| `mobile-1` | `mobile` | Commandes des équipements et ping | États autorisés, capteurs, présence de la carte et réponse de test |
 | `api-1` | `api` | Lecture et modification de l’automatisation | État, configuration et ACK d’automatisation |
 | `collector-1` | `collector` | ACK historiques | Capteurs, états et relevés historiques |
 
-Les autorisations portent sur les topics précis définis dans `enrollment/policy.js`. Le test personnel du mobile utilise le motif de son propre nom MQTT. Dynamic Security applique les autorisations sur le broker, et l’enrôlement synchronise les définitions de rôle. [Documentation Mosquitto](https://mosquitto.org/documentation/dynamic-security/).
+Les autorisations portent sur les topics précis définis dans `enrollment/policy.js`. Dynamic Security applique les autorisations sur le broker, et l’enrôlement synchronise les définitions de rôle. [Documentation Mosquitto](https://mosquitto.org/documentation/dynamic-security/).
 
 L’API possède un jeton InfluxDB de lecture sur le bucket. Le collecteur possède un jeton d’écriture sur ce bucket, utilisé également pour les demandes d’effacement. L’API transmet ces dernières au collecteur par HTTPS interne, en conservant la vérification du jeton mobile.
 
@@ -695,6 +708,8 @@ sequenceDiagram
   G->>G: Vérifier identité, condensat et expiration
   C->>E: POST v1/refresh avant expiration
   E-->>C: Rotation des secrets et nouvelle échéance
+  C->>E: POST v1/confirm après enregistrement
+  E->>E: Oublier l’ancien jeton
 ```
 
 | Élément | Valeur du déploiement standard |
@@ -702,11 +717,11 @@ sequenceDiagram
 | Code initial | 32 octets aléatoires, encodés sur 43 caractères Base64URL |
 | Durée du code | 10 minutes et une utilisation |
 | Accès temporaires | 15 minutes |
-| Renouvellement | Rotation à chaque utilisation, expiration après 7 jours sans renouvellement |
+| Renouvellement | Rotation à chaque utilisation, expiration après 90 jours sans renouvellement |
 | Anticipation du renouvellement | Environ 60 secondes |
 | Sessions | Une association active par identité |
 
-Une réassociation remplace la session précédente. Le registre d’autorisation contient des condensats de jetons et de mots de passe temporaires. Des fichiers clients privés conservent les jetons de renouvellement nécessaires aux services. L’EEPROM de l’Arduino conserve son renouvellement dans deux blocs alternés avec CRC.
+L’ancien jeton de renouvellement reste accepté jusqu’à la confirmation du client. Une coupure au milieu d’un renouvellement ne casse donc plus l’association. Une réassociation remplace la session précédente. Le registre d’autorisation contient des condensats de jetons et de mots de passe temporaires. Des fichiers clients privés conservent les jetons de renouvellement nécessaires aux services. L’EEPROM de l’Arduino conserve son renouvellement dans deux blocs alternés avec CRC.
 
 ### Transport et révocation
 
@@ -758,7 +773,7 @@ Le caractère strictement personnel ou domestique peut relever de l’exception 
 | Tampon Arduino | 128 entrées RAM, selon capacité et alimentation |
 | Journal de confidentialité | 30 jours et au plus 1 000 entrées |
 | Accès temporaires | Expiration à 15 minutes dans le profil standard |
-| Renouvellement d’association | Expiration après 7 jours sans renouvellement |
+| Renouvellement d’association | Expiration après 90 jours sans renouvellement |
 | Sauvegardes gérées | Expiration à 7 jours, contrôlée chaque heure |
 | Copies d’export | Gestion par le destinataire de la copie |
 
@@ -831,10 +846,10 @@ Le port par défaut est `/dev/ttyACM0`. Le paramètre `ARDUINO_PORT` permet d’
 Le téléphone doit pouvoir joindre le serveur d’association, le WSS, l’API et le serveur Expo du poste. L’adresse du service d’association est `https://HOTE_PC:8443`.
 
 ```bash
-task security:code -- mobile-1
+task pair
 ```
 
-Le code se trouve dans `.security/outbox/mobile-1-code.txt`. L’écran d’association reçoit l’adresse et ce code. Il est valable dix minutes et une seule fois.
+La commande affiche un QR code dans le terminal. Dans l’app, toucher « Scanner le QR code ». Il est valable dix minutes et une seule fois : ne pas le photographier ni le projeter. La saisie manuelle du code reste possible. Associer un téléphone déconnecte le précédent.
 
 Avec l’autorité locale, l’iPhone exige l’installation du profil public et l’activation de la confiance de cette autorité. La procédure détaillée et l’empreinte à vérifier sont présentées dans [la procédure iPhone](securite-18.md#iphone). Le choix actuel du projet reporte cette validation HTTPS au VPS.
 
@@ -844,7 +859,10 @@ Avec l’autorité locale, l’iPhone exige l’installation du profil public et
 | --- | --- |
 | `task up` | Construire et démarrer la pile |
 | `task status` | Afficher états, adresses et empreinte HTTPS |
+| `task up:local` | Démarrer en mode lab, sans certificat sur le téléphone |
+| `task pair` | Afficher le QR code d’association du téléphone |
 | `task qr` | Afficher le QR Expo |
+| `task broker:logs` | Lire les connexions et déconnexions du broker, sans mot de passe |
 | `task logs` | Suivre les journaux |
 | `task restart` | Arrêter puis reconstruire et relancer les services |
 | `task down` | Arrêter les services en conservant les volumes |
@@ -930,7 +948,7 @@ Le serveur Expo/Metro sur HTTP sert au développement. L’exposition des servic
 
 | Commande ou recette | Périmètre et effets |
 | --- | --- |
-| `task test` | Tests API et collecteur, puis TypeScript dans Docker. La préparation relit la configuration réseau |
+| `task test` | Tests API, collecteur et enrôlement, puis TypeScript dans Docker. La préparation relit la configuration réseau |
 | `task automation:test` | Moteur local, contrats et cas limites d’automatisation |
 | `task security:test` | Tests d’association et pile TLS/WSS isolée |
 | `node enrollment/test/live-services.cjs` | Services réels, avec réassociation puis révocation de `mobile-1` |
@@ -946,7 +964,21 @@ NODE_PATH="$PWD/collector/node_modules" node scripts/test-privacy.cjs
 
 Les tests `live-services.cjs` modifient l’association mobile réelle. Leur exécution demande de prévoir le code de réassociation du téléphone. La recette de confidentialité utilise ses propres ressources temporaires.
 
-### Preuves déjà obtenues
+### Intégration continue
+
+Le fichier `.github/workflows/ci.yml` décrit trois travaux : tests et audit des services, vérification et export de l’app, test d’intégration de la sécurité. Le déploiement automatique n’existe pas. **Au 15 décembre, cette CI est écrite mais n’a pas encore été exécutée sur GitHub.**
+
+### Preuves du 15 décembre 2026
+
+| Essai | Résultat | Preuve |
+| --- | --- | --- |
+| Tests unitaires | Enrôlement 10/10, collecteur 13/13, API 12/12 | `task test` |
+| Coupure du broker, 60,1 s | 10 mesures sur 10 récupérées | `docs/preuves/2026-12-15-coupure-broker-file.txt` |
+| Coupure électrique de la carte | Perte déclarée en 14,5 s, reconnexion sans nouvelle association | `docs/preuves/2026-12-15-coupure-carte-lwt.txt` |
+| QoS 0 et QoS 1 pendant une coupure | 74 et 100 commandes reçues sur 100 | `docs/preuves/2026-12-15-qos0-qos1.txt` |
+| Aller-retour iPhone → carte → iPhone | 81 ms de médiane sur 20 essais | `docs/preuves/2026-12-15-latence-qos1.png` |
+
+### Preuves du 27 novembre 2026
 
 Au 27 novembre 2026, les validations du projet comprennent les éléments suivants.
 
@@ -959,7 +991,7 @@ Au 27 novembre 2026, les validations du projet comprennent les éléments suivan
 - Recette d’export, suspension, reprise, effacement InfluxDB et rejet des rejeux sur un bucket temporaire.
 - Contrôle TypeScript et exports Expo pour Android, iOS et web réussis.
 
-La validation native de l’iPhone, notamment la feuille de partage, reste liée à la mise en service HTTPS choisie pour le VPS. Les résultats détaillés et les réserves sont conservés dans [le journal de validation](validation.md).
+La validation native de l’iPhone en HTTPS, notamment la feuille de partage, reste liée à la mise en service HTTPS choisie pour le VPS. Les résultats détaillés et les réserves sont conservés dans [le journal de validation](validation.md).
 
 ## Diagnostic et maintenance
 
@@ -1006,7 +1038,8 @@ Une sauvegarde utile doit pouvoir être restaurée avec les règles d’effaceme
 | Persistance du tampon | Entrées en attente perdues lors d’un redémarrage de la carte |
 | Granularité d’historique | États d’équipements relevés périodiquement, modes et raisons via le chemin connecté |
 | Secrets de la carte | Extraction possible avec accès physique à l’EEPROM |
-| Renouvellement | Une réponse perdue pendant la rotation peut demander une réassociation |
+| Mise à jour de la carte | Par câble USB, pas de mise à jour à distance (OTA) |
+| Batterie | Consommation de l’app estimée, non mesurée |
 | Autorisations | Une pièce et une identité mobile actives dans la configuration standard |
 | Sauvegardes | Expiration automatisée, création récurrente et copie externe à organiser |
 | Confidentialité | Exports et copies externes à suivre, cadre à réévaluer pour des tiers |
@@ -1052,6 +1085,8 @@ Dans le navigateur InfluxDB, `_measurement` est le nom de la série, `_field` le
 - [Adaptation matérielle UNO R4 WiFi](../hardware/uno-r4-smartroom/README.md)
 - [Automatisation locale](automatisation-16.md)
 - [Interface mobile](mobile-17.md)
+- [Choix techniques et mesures](choix-et-mesures.md)
+- [Plan de mise en production](plan-production.md)
 - [Validations et résultats](validation.md)
 - [Notice intégrée à l’application](../shared/privacy/notice.json)
 

@@ -1,5 +1,7 @@
 # Tâche 13 — Recette SmartRoom
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 Source : [tâche 13](https://app.notion.com/p/410d8ec18af481cb9a7df9d9e168d392) et [règles validées](automation-spec.md). Cette recette distingue les preuves de compilation et tests isolés des essais réellement réalisés sur téléphone et Wokwi. Statut global : **en cours** ; les tâches 15–17 et leurs contrats restent nécessaires pour terminer la recette.
 
 ## Résultats du 26 novembre 2026

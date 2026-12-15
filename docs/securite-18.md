@@ -17,7 +17,7 @@ flowchart LR
   E -->|Identifiants temporaires| M
 ```
 
-L’enrôlement remet une CA publique et des identifiants MQTT individuels. L’authentification client MQTT utilise un nom et un mot de passe sous TLS. Ce n’est pas un certificat client mTLS. Le mobile reçoit aussi un jeton HTTP. Les identifiants sont valables 15 minutes, renouvelés avant expiration. Le jeton de renouvellement tourne à chaque utilisation et expire après 7 jours sans renouvellement. Une association par identité est autorisée ; réassocier remplace l’ancienne.
+L’enrôlement remet une CA publique et des identifiants MQTT individuels. L’authentification client MQTT utilise un nom et un mot de passe sous TLS. Ce n’est pas un certificat client mTLS. Le mobile reçoit aussi un jeton HTTP. Les identifiants sont valables 15 minutes, renouvelés avant expiration. Le jeton de renouvellement tourne à chaque utilisation et expire après 90 jours sans renouvellement. L’ancien reste accepté jusqu’à la confirmation du client (`/v1/confirm`), pour résister à une coupure réseau. Une association par identité est autorisée ; réassocier remplace l’ancienne.
 
 Mosquitto Dynamic Security sépare appareil, mobile, API et collecteur. L’appareil publie les capteurs/états et reçoit les commandes ; le mobile reçoit les états et publie les commandes ; l’API gère les réglages ; le collecteur reçoit les mesures sans droit de commande. Pas d’abonnement global `#` pour ces rôles.
 
@@ -59,7 +59,7 @@ Le renouvellement est enregistré dans deux blocs EEPROM distincts de ceux des r
 2. Installer le profil « SmartRoom — HTTPS local » dans Réglages → Profil téléchargé. Vérifier son empreinte avec celle affichée par `task status` sur le PC.
 3. Dans Général → Informations → Réglages des certificats, activer la confiance pour « SmartRoom HTTPS Root » ([procédure Apple](https://support.apple.com/en-ie/102390)).
 4. Recharger l’app dans Expo Go. L’adresse est `https://ADRESSE_PC:8443`.
-5. Exécuter `task security:code -- mobile-1`, puis copier le contenu de `.security/outbox/mobile-1-code.txt` dans l’écran d’association. Ce fichier est privé, ne pas le mettre dans un dépôt ou une capture.
+5. Exécuter `task pair`, puis scanner le QR code dans l’app. À défaut, copier le contenu de `.security/outbox/mobile-1-code.txt` dans l’écran d’association. Ce fichier est privé, ne pas le mettre dans un dépôt ou une capture.
 
 Le mobile conserve seulement l’hôte et le renouvellement dans Expo SecureStore. Le mot de passe MQTT et le jeton API restent en mémoire. Aucun secret n’est fourni dans une variable `EXPO_PUBLIC_*`. Une déconnexion/révocation rend les commandes indisponibles et invite à associer à nouveau le téléphone. « Dissocier ce téléphone » efface son stockage local ; pour supprimer aussi les accès serveur, utiliser la révocation ci-dessous.
 

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PrivacyNoticeButton } from './Privacy';
+import { QrScanner } from './QrScanner';
+import { clearLastState } from './lastState';
 import { colors } from './components/ui';
 import { configureApi, onUnauthorized } from './api';
 import { roomId, deviceId } from './config';
@@ -29,6 +31,10 @@ function validate(g: Grant) {
   const wss = new URL(g.mqtt.wssUrl);
   if (wss.protocol !== 'wss:' || wss.username || wss.password || wss.hash) throw new Error('Adresse du service invalide.');
 }
+// Tells the service that the new token is stored. Without it, the previous one stays usable until the next renewal.
+function confirmStored(url: string, refreshToken: string) {
+  void fetch(origin(url) + '/v1/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) }).catch(() => {});
+}
 async function call(url: string, route: string, body: object): Promise<Grant> {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -45,10 +51,11 @@ export function useAssociation() {
   const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  async function clear() { configureApi(null); setGrant(null); setSaved(null); await SecureStore.deleteItemAsync(key); }
+  async function clear() { configureApi(null); setGrant(null); setSaved(null); await SecureStore.deleteItemAsync(key); await clearLastState(); }
   async function accept(url: string, g: Grant) {
     const next = { url: origin(url), refreshToken: g.refreshToken };
     await SecureStore.setItemAsync(key, JSON.stringify(next), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+    confirmStored(url, g.refreshToken);
     configureApi(g.api); setGrant({ ...g, deadline: Date.now() + g.expiresIn * 1000 }); setSaved(next); setError('');
   }
   useEffect(() => {
@@ -93,12 +100,17 @@ export function ReconnectingScreen({ association }: { association: ReturnType<ty
 }
 export function PairingScreen({ association }: { association: ReturnType<typeof useAssociation> }) {
   const [url, setUrl] = useState(process.env.EXPO_PUBLIC_ENROLLMENT_URL || ''); const [code, setCode] = useState('');
-  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>{localHttp ? 'Mode test local, connexion non chiffrée. Connectez le téléphone et le PC au même réseau.' : 'Associez ce téléphone à votre installation SmartRoom. Installez d’abord le certificat HTTPS fourni par votre PC et connectez-vous au même réseau.'}</Text>
-    <Text style={s.label}>{localHttp ? 'Adresse du service (test local)' : 'Adresse du service HTTPS'}</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
-    <Text style={s.label}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
+  const [scanning, setScanning] = useState(false); const [manual, setManual] = useState(false); const [scanError, setScanError] = useState('');
+  return <SafeAreaView style={s.page}><View style={s.card}><PrivacyNoticeButton/><Text style={s.title}>Votre pièce, en sécurité.</Text><Text style={s.text}>{localHttp ? 'Mode test local, connexion non chiffrée. Connectez le téléphone et le PC au même réseau.' : 'Scannez le QR code affiché par votre installation SmartRoom.'}</Text>
+    {scanning && <QrScanner onUnknown={() => setScanError('Ce QR code ne vient pas de SmartRoom.')} onPairing={value => { setScanning(false); setScanError(''); setUrl(value.url); void association.pair(value.url, value.code); }}/>}
+    {!!scanError && <Text accessibilityLiveRegion="polite" style={s.error}>{scanError}</Text>}
     {!!association.error && <Text accessibilityLiveRegion="polite" style={s.error}>{association.error}</Text>}
-    <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { const value = code; setCode(''); void association.pair(url, value); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : 'Associer ma pièce'}</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { setScanError(''); setScanning(v => !v); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : scanning ? 'Fermer l’appareil photo' : 'Scanner le QR code'}</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: manual }} onPress={() => setManual(v => !v)} style={s.link}><Text style={s.label}>{manual ? 'Masquer la saisie manuelle' : 'Saisir le code à la main'}</Text></Pressable>
+    {manual && <><Text style={s.label}>{localHttp ? 'Adresse du service (test local)' : 'Adresse du service HTTPS'}</Text><TextInput accessibilityLabel="Adresse du service HTTPS" style={s.input} autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} placeholder="https://192.168.x.x:8443"/>
+    <Text style={s.label}>Code à usage unique</Text><TextInput accessibilityLabel="Code d’association" style={s.input} secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode}/>
+    <Pressable accessibilityRole="button" disabled={association.loading} style={s.button} onPress={() => { const value = code; setCode(''); void association.pair(url, value); }}><Text style={s.buttonText}>{association.loading ? 'Connexion…' : 'Associer ma pièce'}</Text></Pressable></>}
     <Text style={s.hint}>Le code expire après 10 minutes. Les accès sont renouvelés automatiquement et peuvent être révoqués depuis le PC.</Text>
   </View></SafeAreaView>;
 }
-const s = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24 }, card: { margin: 24, gap: 14 }, title: { color: colors.text, fontSize: 29, fontWeight: '700' }, text: { color: colors.muted, lineHeight: 22 }, label: { color: colors.text, fontWeight: '600' }, input: { backgroundColor: '#fff', borderColor: '#DCE3D4', borderWidth: 1, borderRadius: 14, padding: 14, color: colors.text }, button: { backgroundColor: colors.green, borderRadius: 14, padding: 16, alignItems: 'center' }, buttonText: { color: '#fff', fontWeight: '700' }, error: { color: '#9D352B' }, hint: { color: colors.muted, fontSize: 12, lineHeight: 18 } });
+const s = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24 }, card: { margin: 24, gap: 14 }, title: { color: colors.text, fontSize: 29, fontWeight: '700' }, text: { color: colors.muted, lineHeight: 22 }, label: { color: colors.text, fontWeight: '600' }, link: { minHeight: 44, justifyContent: 'center', alignItems: 'center' }, input: { backgroundColor: '#fff', borderColor: '#DCE3D4', borderWidth: 1, borderRadius: 14, padding: 14, color: colors.text }, button: { backgroundColor: colors.green, borderRadius: 14, padding: 16, alignItems: 'center' }, buttonText: { color: '#fff', fontWeight: '700' }, error: { color: '#9D352B' }, hint: { color: colors.muted, fontSize: 12, lineHeight: 18 } });

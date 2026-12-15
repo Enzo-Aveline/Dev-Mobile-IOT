@@ -1,0 +1,14 @@
+ESTIMATION, PAS UNE MESURE - 15 décembre 2026
+Aucune décharge de batterie n'a été relevée.
+
+Source (Apple, vidéo en streaming, autonomie maximale annoncée) :
+- iPhone 16 Pro : 22 h  https://support.apple.com/en-us/121031
+- iPhone 17     : 27 h  https://www.apple.com/iphone-17/specs/
+Ces deux modèles ont la définition d'écran de nos captures (1206 x 2622).
+Le modèle exact du téléphone n'est pas confirmé.
+
+Calcul : 100 / 27 = 3,7 % par heure ; 100 / 22 = 4,5 % par heure.
+Hypothèse : app ouverte = entre 1 et 2 fois une vidéo en streaming.
+  Par heure : 3,7 % à 9 %, arrondi à 4 à 9 %. En 30 min : 2 à 5 %.
+Hypothèse : en arrière-plan, iOS suspend l'app. Moins de 1 % par heure.
+Non compris : partage de connexion, batterie usée, Expo Go en développement.

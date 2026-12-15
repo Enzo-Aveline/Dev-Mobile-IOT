@@ -1,0 +1,11 @@
+Commande : node enrollment/test/integration.cjs (installation isolée)
+Date : 2026-12-15T11:51:13+01:00
+Security configuration ready; private keys remain outside service mounts.
+PASS HTTPS trust, valid enrollment and code replay rejection
+PASS WSS accepts the iPhone origin and refuses an unknown one
+PASS the 6 subscriptions of the app are granted
+PASS last will: device reported offline 11 ms after its connection closed
+PASS MQTT TLS, WSS, authentication and topic ACLs
+PASS rotation, old-password rejection and revocation
+PASS MQTT expiry remains enforced while enrollment is stopped
+Security integration passed

@@ -11,15 +11,15 @@ function roleDefinition(principal) {
   let publish, subscribe;
   if (role === 'device') { publish = [...telemetry, "history/sample"]; subscribe = ["history/ack", ...commands, ...control]; }
   else if (role === 'mobile') {
-    publish = [...commands, 'mobile-check/%u'];
-    subscribe = [...telemetry.filter(s => !['automation/ack','automation/config/state'].includes(s)), 'mobile-check/%u'];
+    publish = commands;
+    subscribe = [...telemetry.filter(s => !['automation/ack','automation/config/state'].includes(s))];
   } else if (role === 'api') { publish = control; subscribe = ['automation/state','automation/config/state','automation/ack']; }
   else if (role === 'collector') { publish = ['history/ack']; subscribe = ['history/sample'].concat(telemetry.filter(s => !['automation/ack','automation/config/state','probe/ack','device/status'].includes(s))); }
   else throw new Error('Invalid principal role');
   const acls = [];
   for (const topic of publish) acls.push({ acltype:'publishClientSend', topic:`${prefix}/${topic}`, allow:true, priority:0 });
   for (const topic of subscribe) {
-    acls.push({ acltype:topic.includes('%u') ? 'subscribePattern' : 'subscribeLiteral', topic:`${prefix}/${topic}`, allow:true, priority:0 });
+    acls.push({ acltype:'subscribeLiteral', topic:`${prefix}/${topic}`, allow:true, priority:0 });
     acls.push({ acltype:'publishClientReceive', topic:`${prefix}/${topic}`, allow:true, priority:0 });
   }
   return { rolename:`sr-${id}`, acls };

@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, collector, enrollment]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: ${{ matrix.app }}
+      # Shared modules resolve their packages from the repository root.
+      - run: npm test
+        working-directory: ${{ matrix.app }}
+        env: { NODE_PATH: '${{ github.workspace }}/${{ matrix.app }}/node_modules' }
+      - run: npm audit --audit-level=high
+        working-directory: ${{ matrix.app }}
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx expo export --platform ios --output-dir /tmp/export-ios
+      # Six moderate alerts come from Expo tooling and have no compatible fix yet.
+      - run: npm audit --audit-level=high
+  security:
+    # Isolated TLS broker: roles, iPhone origin, last will, rotation, revocation, expiry.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm --prefix enrollment ci --no-audit --no-fund
+      - run: node enrollment/test/integration.cjs

@@ -220,7 +220,11 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   if (incoming == historyAck) { history.confirm(payload,length); return; }
   if (incoming == pingTopic) {
     if (length > 100) return;
-    mqtt.publish(ackTopic.c_str(), payload, length, false);
+    // PubSubClient builds the reply in the buffer that still holds this payload: without a copy,
+    // the first bytes of a QoS 0 identifier are overwritten and the app never recognises it.
+    byte reply[100];
+    memcpy(reply, payload, length);
+    mqtt.publish(ackTopic.c_str(), reply, length, false);
     return;
   }
   if (incoming.startsWith(prefix + "/") && automation.command(incoming.substring(prefix.length()+1).c_str(),payload,length,millis())) {

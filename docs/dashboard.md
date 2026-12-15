@@ -1,5 +1,7 @@
 # Tâche 08 — Tableau de bord mobile
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 Le tableau de bord affiche la connexion broker, l’état LED, la température et l’humidité. Les données proviennent des topics MQTT existants, sans valeurs de démonstration.
 
 - Abonnements : `/led/state` et `/sensors/room`, sous le préfixe projet.

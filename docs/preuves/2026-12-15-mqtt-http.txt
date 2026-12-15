@@ -1,0 +1,6 @@
+Commande : node scripts/preuves/mqtt-http.cjs
+Date : 2026-12-15T12:05:51+01:00
+200 relevés identiques de 60 octets ; octets comptés dans les deux sens, hors TCP/IP et TLS
+MQTT QoS 1, connexion gardée : 82 octets par relevé (+ 33 à la connexion), médiane 1.71 ms
+HTTP POST, connexion gardée : 368 octets par relevé, médiane 0.79 ms
+HTTP POST, connexion rouverte à chaque fois : 368 octets par relevé, médiane 1.58 ms

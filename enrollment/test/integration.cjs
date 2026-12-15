@@ -50,6 +50,11 @@ async function runTests(){
   const m=await connect(mobile,{wsOptions:{ca:fs.readFileSync(path.join(dir,'public/https-ca.pem')),rejectUnauthorized:true,origin:'https://127.0.0.1:24884'}},true);
   await assert.rejects(connect(mobile,{wsOptions:{ca:fs.readFileSync(path.join(dir,'public/https-ca.pem')),rejectUnauthorized:true,origin:'https://evil.example'}},true));
   console.log('PASS WSS accepts the iPhone origin and refuses an unknown one');
+  // Every topic the app subscribes to must be granted: a single refusal leaves it offline.
+  const source=fs.readFileSync('mobile/src/useRoom.ts','utf8').match(/const topics = \[([^\]]+)\]/)[1];
+  const appTopics=[...source.matchAll(/'([^']+)'/g)].map(x=>prefix+'/'+x[1]);assert.ok(appTopics.length>=6);
+  assert.deepEqual((await subscribe(m,appTopics)).map(g=>g.qos),appTopics.map(()=>1));
+  console.log(`PASS the ${appTopics.length} subscriptions of the app are granted`);
   // Last will: the broker announces the device loss to the app.
   const statusTopic=prefix+'/device/status',will={topic:statusTopic,payload:'offline',qos:1,retain:true};
   const lost=await connect(device,{will});

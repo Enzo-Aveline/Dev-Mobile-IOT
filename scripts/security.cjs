@@ -10,6 +10,7 @@ const dir=path.join(root,'.security');
 const run=(cmd,args,options={})=>{const p=spawnSync(cmd,args,{stdio:'inherit',...options});if(p.status!==0)throw new Error(`${cmd} failed`);return p.stdout;};
 const local=process.env.SMARTROOM_LOCAL_HTTP==='1';
 const composeFiles=(withLocal,args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...(withLocal?['-f','compose.local.yaml']:[]),...args]);
+const composeOutput=args=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml','-f','compose.local.yaml',...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 const compose=(...args)=>composeFiles(local,args);
 const privateAddress=value=>require('node:net').isIPv4(value)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value);
 function host(){if(process.env.SECURITY_HOST)return process.env.SECURITY_HOST;const text=run('ip',['-4','route','get','1.1.1.1'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const ip=text.match(/\bsrc ([\d.]+)/)?.[1];if(!ip)throw new Error('Set SECURITY_HOST to the PC address or VPS domain');return ip;}
@@ -23,6 +24,17 @@ function code(principal){
   if(!['arduino-1','mobile-1','api-1','collector-1'].includes(principal))throw new Error('Principal: arduino-1 | mobile-1 | api-1 | collector-1');
   compose('exec','-T','enrollment','node','admin.js','code',principal);
   if(['api-1','collector-1'].includes(principal))fs.copyFileSync(path.join(dir,'outbox',principal+'-code.txt'),path.join(dir,'clients',principal.split('-')[0],'bootstrap-code'));
+}
+// Shows a QR code holding the service address and a one-time code (10 minutes). Nothing is written elsewhere.
+function pairingQr(){
+  const env=readEnv('.security/compose.env');
+  const localMode=composeOutput(['ps','-q','local-http']).trim()!=='';
+  code('mobile-1');
+  const value=fs.readFileSync(path.join(dir,'outbox/mobile-1-code.txt'),'utf8').trim();
+  const url=localMode?`http://${env.SECURITY_HOST}:9080`:`https://${env.SECURITY_HOST}:8443`;
+  const qr=spawnSync('qrencode',['-t','ANSIUTF8','-m','2'],{input:JSON.stringify({app:'smartroom',v:1,url,code:value}),stdio:['pipe','inherit','inherit']});
+  if(qr.status!==0)throw new Error('qrencode is required (sudo apt install qrencode)');
+  console.log(`SmartRoom : scanner ce QR code dans l’app (${url}). Valable 10 minutes, une seule fois.\nL’association remplace celle du téléphone précédent.`);
 }
 async function backup(){
   const target=path.join(dir,'backups','before-tls');if(fs.existsSync(path.join(target,'complete')))return;
@@ -55,6 +67,7 @@ async function main(){const [action='up',arg,...rest]=process.argv.slice(2);swit
   case 'down':composeFiles(true,['down']);break;
   case 'status':status();break;
   case 'code':code(arg);break;
+  case 'qr':pairingQr();break;
   case 'revoke':compose('exec','-T','enrollment','node','admin.js','revoke',arg);break;
   case 'compose':compose(...[arg,...rest].filter(Boolean));break;
   default:throw new Error('Unknown security command');

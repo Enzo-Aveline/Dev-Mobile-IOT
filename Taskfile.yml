@@ -155,6 +155,7 @@ tasks:
       - '{{.COMPOSE}} run --rm --build --no-deps api npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps collector npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps mobile npm run typecheck'
+      - npm --prefix enrollment test
 
   security:setup:
     desc: Prépare les certificats locaux et l’adresse HTTPS (SECURITY_HOST pour un VPS)
@@ -165,6 +166,16 @@ tasks:
     desc: Crée un code privé valable 10 minutes (ex. task security:code -- mobile-1)
     cmds:
       - 'node scripts/security.cjs code {{.CLI_ARGS}}'
+
+  pair:
+    desc: Affiche le QR code qui associe le téléphone (remplace l’association actuelle)
+    cmds:
+      - node scripts/security.cjs qr
+
+  broker:logs:
+    desc: Montre les connexions, déconnexions et abonnements du broker (sans mot de passe ni contenu)
+    cmds:
+      - '{{.COMPOSE}} logs --no-log-prefix --tail=200 secure-broker'
 
   security:revoke:
     desc: Révoque les accès d’un appareil (ex. task security:revoke -- mobile-1)

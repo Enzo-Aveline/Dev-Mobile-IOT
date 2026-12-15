@@ -1,5 +1,7 @@
 > Cette procédure décrit la configuration antérieure à la tâche 18. Pour l’installation Arduino actuelle, utiliser [la procédure sécurisée](securite-18.md) et `compose.secure.yaml`.
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 # Automatisation locale — tâche 16
 
 Les deux firmwares incluent maintenant le moteur de présence/lumière/heure. Voir [règles, réglages persistants, ACK et recette](automatisation-16.md). Les commandes des lampes conservent leurs topics et passent en priorité manuelle cinq minutes. `automation/get`, `automation/mode/set` et `automation/config/set` ajoutent lecture, retour automatique et réglages confirmés. `task automation:status` et `task automation:auto` utilisent ces contrats.

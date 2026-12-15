@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { automationRequest, apiUrl } from './api';
-import type { RoomConnection } from './useRoom';
+import { linkLabels, type RoomConnection } from './useRoom';
 import { timeLabel, type Configuration, type Settings } from './types';
 import { Badge, Button, Card, colors, Icon, Section, ui } from './components/ui';
 import { mqttUrl } from './config';
@@ -82,8 +82,8 @@ export function SettingsScreen({ room }: { room: RoomConnection }) {
       {dirty && <><Text style={s.unsaved}>Modifications locales. Seule une réponse de la carte confirme leur application. En cas de doute, annulez le brouillon puis relisez la carte.</Text><Pressable accessibilityRole="button" disabled={busy} onPress={() => { if (config) setForm(makeForm(config.settings)); setError(''); }} style={s.cancel}><Text style={s.link}>Annuler mes modifications</Text></Pressable></>}
     </>}
     <Section title="Connexion"/>
-    <Card style={s.group}><View style={s.labelRow}><Icon name="wifi" color={colors.green}/><View style={{ flex: 1 }}><Text style={s.cardTitle}>{room.live ? 'Votre pièce est connectée' : room.connecting ? 'Connexion en cours…' : room.status}</Text><Text style={ui.subtitle}>{room.live ? 'Les états sont reçus en direct.' : 'Les données anciennes ne confirment pas la connexion.'}</Text></View></View><Button secondary icon="refresh" onPress={room.reconnect}>Relancer la connexion</Button><Pressable accessibilityRole="button" onPress={() => setDiagnostics(v => !v)}><Text style={s.link}>{diagnostics ? 'Masquer le diagnostic' : 'Diagnostic de la connexion'}</Text></Pressable>
-      {diagnostics && <><Text selectable style={s.hint}>Service : {room.mqttUrl}{'\n'}Historique et réglages : {apiUrl || 'Non configuré'}{room.error ? `\nDernière erreur : ${room.error}` : ''}</Text><Button secondary onPress={() => room.test()} loading={room.testing} disabled={!room.ready}>Tester la réponse de la carte</Button><Button secondary onPress={() => room.test(true)} disabled={!room.ready || room.testing}>Tester le service seul</Button>{!!room.testMessage && <Text accessibilityLiveRegion="polite" style={ui.text}>{room.testMessage}</Text>}</>}
+    <Card style={s.group}><View style={s.labelRow}><Icon name="wifi" color={colors.green}/><View style={{ flex: 1 }}><Text style={s.cardTitle}>{room.live ? 'Votre pièce est connectée' : linkLabels[room.link]}</Text><Text style={ui.subtitle}>{room.live ? 'Les états sont reçus en direct.' : 'Les données anciennes ne confirment pas la connexion.'}</Text></View></View><Button secondary icon="refresh" onPress={room.reconnect}>Relancer la connexion</Button><Pressable accessibilityRole="button" onPress={() => setDiagnostics(v => !v)}><Text style={s.link}>{diagnostics ? 'Masquer le diagnostic' : 'Diagnostic de la connexion'}</Text></Pressable>
+      {diagnostics && <><Text selectable style={s.hint}>Service : {room.mqttUrl}{'\n'}Historique et réglages : {apiUrl || 'Non configuré'}{room.error ? `\nDernière erreur : ${room.error}` : ''}</Text><Button secondary onPress={() => room.test()} loading={room.testing} disabled={!room.ready}>Tester la réponse de la carte</Button><Button secondary onPress={() => room.test(true)} disabled={!room.ready || room.testing}>Tester le service seul</Button><Button secondary onPress={() => room.measure(0)} disabled={!room.live || room.testing}>Mesurer la latence en QoS 0</Button><Button secondary onPress={() => room.measure(1)} disabled={!room.live || room.testing}>Mesurer la latence en QoS 1</Button>{!!room.testMessage && <Text accessibilityLiveRegion="polite" style={ui.text}>{room.testMessage}</Text>}</>}
     </Card>
   </>;
 }

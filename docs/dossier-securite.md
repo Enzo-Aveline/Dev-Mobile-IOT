@@ -36,7 +36,7 @@ Seuls la passerelle, l’API et l’enrôlement sont joignables depuis le résea
 
 **L’app et l’objet n’ont pas les mêmes droits.** L’Arduino ne peut pas se faire passer pour le téléphone et envoyer une commande : le test automatisé le vérifie. Aucun rôle ne peut s’abonner à tous les topics avec `#`.
 
-Chaque appareil s’associe avec un code aléatoire de 32 octets, valable 10 minutes et une seule fois. Il reçoit ensuite des accès de 15 minutes, renouvelés automatiquement. Un accès révoqué ferme la connexion : la passerelle relit le registre toutes les 500 ms.
+Chaque appareil s’associe avec un code aléatoire de 32 octets, valable 10 minutes et une seule fois. Le téléphone lit ce code dans un QR code. Il reçoit ensuite des accès de 15 minutes, renouvelés automatiquement ; sans renouvellement pendant 90 jours, l’association expire. Un accès révoqué ferme la connexion : la passerelle relit le registre toutes les 500 ms.
 
 **Secrets.** Ils restent dans `infra/.env`, `.security/` et `config.local.h`, ignorés par Git. Le 15 décembre, les mots de passe et jetons actuels (InfluxDB, broker, Wi-Fi) ont été recherchés dans tout l’historique Git : aucun n’y figure. Sur l’iPhone, le jeton de renouvellement est dans le stockage sécurisé du système.
 
@@ -79,14 +79,17 @@ Tests réalisés le 15 décembre 2026 sur notre propre installation, depuis le P
 | Envoyer 5 Ko à l’enrôlement | Refusé (413) |
 | Joindre InfluxDB ou Mosquitto (1883) depuis le Wi-Fi | Ports fermés |
 
-La suite `task security:test` complète ces essais dans une installation isolée : 8 tests unitaires et 4 scénarios réussis. Elle couvre les droits par topic, la rotation des accès, la révocation et l’expiration lorsque l’enrôlement est arrêté.
+La suite `task security:test` complète ces essais dans une installation isolée : 10 tests unitaires et 7 scénarios réussis. Elle couvre les droits par topic, l’origine de l’app, la perte de l’objet, la rotation des accès, la révocation et l’expiration lorsque l’enrôlement est arrêté.
+
+Le broker journalise chaque connexion, déconnexion et abonnement avec l’identité et l’heure, sans mot de passe (`task broker:logs`).
 
 **Faiblesses trouvées**
 
 | Constat | Gravité pour le projet | Suite prévue |
 | --- | --- | --- |
 | Le mode lab expose les jetons sur le Wi-Fi | Forte sur un réseau partagé | Réseau de confiance seulement, HTTPS public en production |
-| `npm audit` de l’app : 1 alerte critique, 1 élevée, 8 modérées, 1 faible | À traiter : la critique (`cross-spawn`) concerne Windows et les outils Expo ; l’élevée (`ws`) touche aussi une dépendance de `mqtt` | Mettre à jour puis retester |
+| `npm audit` de l’app : 11 alertes, dont 1 critique et 1 élevée | Corrigée : il reste 6 alertes modérées, sans correctif compatible avec notre version d’Expo | Suivre les mises à jour d’Expo |
+| La passerelle refusait l’app en HTTPS : son origine n’était pas autorisée | Corrigée et testée en installation isolée | Valider sur l’iPhone |
 | Un accès physique à l’Arduino peut permettre d’extraire son jeton | Moyenne | Révocation ; composant sécurisé sur un produit réel |
 
 API, collecteur et enrôlement : aucune alerte connue ce même jour. Ces essais ne remplacent pas un audit externe.
@@ -97,7 +100,7 @@ L’occupation d’une pièce peut être une donnée personnelle dès qu’elle 
 
 | Principe | Application dans SmartRoom | Preuve |
 | --- | --- | --- |
-| Information | Notice lisible avant l’association | Écran « Confidentialité et données » |
+| Information | Notice lisible avant l’association ; caméra demandée au moment du scan seulement | Écran « Confidentialité et données » |
 | Minimisation | Ni nom, ni image, ni son ; mouvement seulement | Contrat des topics |
 | Conservation limitée | Mesures 30 jours, sauvegardes 7 jours | Durée relue dans InfluxDB, service `backup-retention` |
 | Accès et copie | Export des 30 derniers jours | Testé sur deux pages du bucket réel |
@@ -119,15 +122,15 @@ Cette norme définit des exigences de base pour les objets connectés grand publ
 | Communications sûres | Partiel | TLS en mode sécurisé, HTTP côté téléphone en lab |
 | Surface d’attaque réduite | Fait | Broker et base non exposés, conteneurs sans privilèges |
 | Protection des données personnelles | Fait en mode sécurisé | Section 5 |
-| Résistance aux pannes | Fait, à mesurer | Règles locales, file de 128 relevés, reconnexion |
+| Résistance aux pannes | Fait et mesuré | Broker coupé 60 s : 10 mesures sur 10 récupérées |
 | Suppression simple des données | Fait | Effacement depuis l’app |
 | Validation des entrées | Fait | Formats, tailles et plages contrôlés |
 
 ## 7. Limites et priorités
 
 1. **Passer sur un VPS** avec un domaine et un certificat public, puis valider le parcours HTTPS complet sur iPhone.
-2. **Traiter les alertes de dépendances** et lancer l’audit à chaque modification du code.
+2. **Faire tourner l’intégration continue** : tests et audit sont écrits dans `.github/workflows/ci.yml`, mais pas encore exécutés sur GitHub.
 3. **Prévoir des mises à jour à distance signées** pour l’objet : c’est l’écart le plus net avec la norme.
-4. **Annoncer la déconnexion de l’objet** avec un message LWT, aujourd’hui absent ; l’app la déduit après 20 secondes sans mesure.
+4. **Exploiter les journaux** : ils existent, mais personne n’est alerté en cas de connexions refusées répétées.
 
 Le choix principal est assumé : des accès courts, révocables et séparés par rôle demandent plus de travail qu’un mot de passe partagé, mais un appareil compromis ne donne pas le contrôle de toute l’installation.

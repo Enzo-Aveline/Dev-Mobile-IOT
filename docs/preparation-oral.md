@@ -1,105 +1,107 @@
-# SmartRoom — préparation de l'oral
+# SmartRoom — préparation de l’oral
 
-Version du 26 novembre 2026. Ce plan reprend les sept chapitres de [l'architecture Notion](https://app.notion.com/p/410d8ec18af4813fb4a6cf9a809b6f2a). L'ordre ci-dessous est proposé ; aucune durée ni attribution de chapitre n'est imposée ici. La [tâche 14](https://app.notion.com/p/410d8ec18af481baa415cbc00d4595fc) reste en cours tant que les preuves et la démonstration complète ne sont pas finalisées.
+Soutenance du 16 décembre 2026, 30 minutes, Enzo et Frize. Les phrases sont des idées à redire avec ses mots, pas un texte à réciter.
 
-## Chapitre 1 — Mobile
+## Le fil en une phrase
 
-**À expliquer.** SmartRoom permet de consulter une pièce et de commander deux lampes depuis un téléphone. L'application utilise React Native, Expo et TypeScript. Expo Go sert à tester sur un appareil réel ; le code et Metro restent sur le PC, maintenant dans Docker.
+« Une pièce qui décide seule, que l’on pilote depuis son téléphone, et qui dit honnêtement ce qui est en panne. »
 
-**À montrer.** Tableau de bord : deux lampes, température en °C, humidité en %, alerte et historique. Expliquer les états inconnus et anciens. Sur iPhone, Expo Go et Expo CLI dans Docker doivent être connectés au même compte : utiliser `task expo:login`.
+## Déroulé
 
-**Limite à annoncer.** Le circuit et la télémétrie PIR/LDR ont été ajoutés dans la tâche 15 ; la démonstration dans Wokwi reste à valider. Le PIR indique un mouvement, pas une occupation confirmée. L'interface de réglages automatiques reste à développer.
+Hypothèse : 22 minutes de présentation avec démo, 8 minutes de questions. À adapter si le jury annonce un autre partage.
 
-## Chapitre 2 — Dialogue avec l'objet
+| Temps | Slide | Qui | Message à faire passer |
+| --- | --- | --- | --- |
+| 0:00 – 1:00 | 1. Titre | Enzo | Qui nous sommes, qui a fait quoi |
+| 1:00 – 2:30 | 2. Problème | Enzo | Une maison connectée ne doit pas s’arrêter quand le réseau tombe |
+| 2:30 – 4:00 | 3. Montage | Enzo | Vraie carte, vrais capteurs. Les lampes et le chauffage sont représentés par la matrice |
+| 4:00 – 5:30 | 4. Règles | Enzo | La carte décide, l’humain garde la priorité 5 minutes |
+| 5:30 – 7:30 | 5. Architecture | Frize | Suivre une commande, puis une mesure |
+| 7:30 – 9:30 | 6. Choix | Enzo | Expo, MQTT et InfluxDB : une raison et une limite pour chacun |
+| 9:30 – 11:30 | 7. Résultats | Enzo | 74 contre 100, 10 sur 10, 14,5 s, 81 ms |
+| 11:30 – 16:30 | 8. Démo | Enzo pilote, Frize commente | Voir plus bas |
+| 16:30 – 19:00 | 9. Sécurité | Frize | Rôles séparés, attaques testées, lab contre production |
+| 19:00 – 20:30 | 10. Limites et suite | Frize | Ce qui manque et dans quel ordre |
+| 20:30 – 22:00 | 11. Synthèse | Les deux | Chacun une limite et une amélioration |
+| 22:00 – 30:00 | Questions | Les deux | Celui qui a fait la partie répond, l’autre complète |
 
-**À expliquer.** MQTT sépare publication et abonnement : le téléphone envoie une commande, l'ESP32 applique le booléen sur le GPIO puis publie son état. Le DHT22 est envoyé toutes les cinq secondes de temps simulé. Les topics historiques de la grande lampe sont conservés.
+**En retard ?** Raccourcir les règles (slide 4), jamais la démo ni les résultats.
 
-| Fonction | Suffixe sous le préfixe commun | Exemple |
+## Démo, 5 minutes
+
+| Étape | Geste | À dire |
 | --- | --- | --- |
-| Grande lampe | `led/set`, `led/state` | `{"on":true}` |
-| Petite lampe | `lamp/small/set`, `lamp/small/state` | `{"on":false}` |
-| DHT22 | `sensors/room` | `{"temperature":22.5,"humidity":48}` |
-| PIR et LDR | `sensors/presence`, `sensors/light` | Métadonnées version 1 + `motion` ou `lux` / `valid` ; voir [le contrat](capteurs-15.md) |
-| Diagnostic | `probe/ping`, `probe/ack` | Identifiant unique renvoyé par l'ESP32 |
+| 1 | Ouvrir l’app sur la pièce | « Ces valeurs viennent de la carte, à l’instant » |
+| 2 | Allumer la grande lampe | « L’app attend la confirmation de la carte avant d’afficher allumé » |
+| 3 | Réchauffer le capteur au-dessus de 28 °C | « L’alerte apparaît sur une mesure réelle » |
+| 4 | Débrancher la carte, attendre environ 15 s | « Le broker répond toujours : c’est la carte qui manque, et l’app le dit » |
+| 5 | Pendant l’attente, montrer l’historique | « Les anciennes mesures restent consultables » |
+| 6 | Rebrancher | « Elle revient sans être réassociée » |
 
-**À montrer.** Allumer puis éteindre chaque lampe et observer Wokwi et le retour mobile. Un état correspond à un GPIO, pas à un capteur optique ; le retour des lampes n'est pas encore corrélé à un identifiant de commande. La confirmation du diagnostic ping ne prouve pas le fonctionnement d'une règle automatique.
+La durée du retour n’a pas été mesurée : continuer à parler, ne pas annoncer un chiffre.
 
-## Chapitre 3 — Passerelles
+**Ne pas montrer :** le QR code d’association, `infra/.env`, `.security/`, `config.local.h`.
 
-**À expliquer.** Le broker EMQX public relaie actuellement les messages. Mosquitto est disponible dans Docker pour les diagnostics locaux ; sa présence ne signifie pas que Wokwi y est raccordé. Le collecteur transforme les messages MQTT validés en points InfluxDB. L'API fournit un accès HTTP à l'historique, sans envoyer le jeton de la base au téléphone.
+## Avant de partir et sur place
 
-```mermaid
-flowchart LR
-    M["Mobile"] <-->|"MQTT WSS"| B["EMQX public"]
-    W["Wokwi / ESP32"] <-->|"MQTT TLS"| B
-    B --> C["Collecteur"] --> D[("InfluxDB")]
-    M <-->|"Historique HTTP"| A["API"]
-    A --> D
-```
+- [ ] iPhone et PC chargés, câble USB de la carte, rallonge.
+- [ ] Partage de connexion de l’iPhone actif, PC et carte dessus.
+- [ ] `task up:local`, puis `task status` : tous les services sont sains.
+- [ ] L’adresse du PC n’a pas changé. Si elle change, la carte doit être recompilée : le vérifier la veille.
+- [ ] L’app affiche « Pièce connectée ». Ne pas la dissocier.
+- [ ] Présentation ouverte et copie PDF sur le PC, captures de `docs/preuves/` ouvertes.
+- [ ] Vidéo de la démo enregistrée la veille sur l’iPhone.
 
-**À montrer.** `task status`, puis une lecture d'historique depuis l'application. Le direct passe par MQTT et l'historique par l'API : arrêter l'API ne doit pas couper les commandes MQTT.
+## Plan de secours
 
-## Chapitre 4 — Données capteur
+| Problème | Réaction |
+| --- | --- |
+| L’app ne se connecte pas | Attendre 15 s, la fermer et la rouvrir. Puis passer à la vidéo |
+| Le réseau de la salle bloque | Utiliser le partage de connexion de l’iPhone |
+| La carte ne revient pas | Expliquer la file avec la preuve de la coupure de 60 s |
+| L’alerte ne se déclenche pas | Passer à l’étape suivante, montrer l’historique |
+| Le PC tombe | Présentation depuis le téléphone, puis captures |
 
-**À expliquer.** Le DHT22 produit température et humidité. Le firmware et le collecteur rejettent les données hors plage. InfluxDB stocke les points avec les tags pièce et objet et la date de réception par le collecteur. La rétention actuelle est de 30 jours ; les points perdus pendant une coupure MQTT ne sont pas inventés ensuite.
+Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier, et ce qu’il prouve. » Ne jamais présenter un enregistrement comme du direct.
 
-**À montrer.** Modifier une valeur dans Wokwi, comparer le message série, la mesure mobile puis un nouveau point de l'historique. Distinguer le dernier point d'une moyenne affichée par InfluxDB. Dans InfluxDB, le champ `on` des lampes est booléen : choisir `last` ou les données brutes, pas `mean`.
+## Nos limites et améliorations
 
-**Limite à annoncer.** Les labels `room` et `device` sont configurés côté collecteur et ne prouvent pas l'identité de l'émetteur. La cadence est en temps simulé ; la latence réseau n'est pas garantie inférieure à trois secondes sans mesure spécifique.
-
-## Chapitre 5 — Interface et terrain
-
-**À expliquer.** Le mobile utilise des états reçus, affiche l'attente ou l'erreur, puis signale les données anciennes après environ 20 secondes. Une commande sans retour expire après 10 secondes. Le graphique propose 1 h, 6 h et 24 h et demande une actualisation explicite.
-
-**À montrer.** Passer la température au-dessus de 28 °C puis en dessous ; observer l'alerte puis le retour normal. Arrêter Wokwi et montrer « Données anciennes », puis relancer et vérifier la reprise. Une connexion au broker peut rester établie pendant l'arrêt de Wokwi.
-
-**Preuve et limite.** Le défaut de faux « Abonnement refusé » a été reproduit et corrigé ; les tests MQTT.js de reprise ont passé avec un broker local et EMQX. Le nouveau cycle sur le téléphone reste à confirmer dans [la recette 13](recette-13.md).
-
-## Chapitre 6 — Sécurité
-
-**À expliquer.** Le [dossier sécurité](dossier-securite.md) distingue chiffrement de transport, authentification et autorisation. Le firmware utilise une CA et le mobile/collecteur WSS ; EMQX public permet néanmoins à d'autres utilisateurs de voir les messages. Le préfixe MQTT n'est pas un mot de passe.
-
-**À montrer.** Présenter le schéma des flux et la matrice de risques, sans ouvrir `infra/.env`, le stockage de session Expo ou un écran contenant un jeton. Montrer les noms de variables dans `infra/.env.example` et l'exclusion des secrets dans `.gitignore` / `.dockerignore`.
-
-**Limites à annoncer.** API de démonstration HTTP sans authentification ; jeton InfluxDB administrateur commun à remplacer par des jetons limités ; quatre alertes npm modérées dans l'arbre mobile. La présence future permettrait de déduire l'occupation : minimisation et rétention distincte devront être validées avant collecte réelle.
-
-## Chapitre 7 — Observer et déployer
-
-**À expliquer.** `task up` construit et lance les services, attend leurs contrôles de santé puis affiche le QR code. `task logs` montre les journaux ; `task restart` relance l'ensemble en conservant les volumes. L'état de santé du collecteur atteste son abonnement MQTT, pas une mesure récente de Wokwi. L'API `/health` atteste son serveur HTTP, pas à elle seule un accès réussi à la base.
-
-**À montrer.** `task status`, une erreur puis une reprise contrôlée de l'API avec `task api:stop` et `task api:start`. Après chaque essai, rétablir les services. Les tests API/collecteur et TypeScript se lancent avec `task test`.
-
-**Perspective à expliquer.** Après validation du circuit PIR/LDR de la tâche 15, les tâches 16–17 doivent ajouter le moteur automatique autonome sur ESP32, puis les réglages mobiles. Les règles prévues sont : présence → consigne 20 °C ; après cinq minutes sans détection → 16 °C et deux lampes éteintes ; si présence et moins de 200 lux, grande lampe le jour et petite entre 20 h et 7 h Europe/Paris. Ce chauffage est simulé et la consigne est distincte de la température mesurée. Ces règles et leurs replis ne sont pas encore implémentés.
-
-## Démonstration à répéter avant l'oral
-
-Préparer le téléphone sur le même réseau que le PC, Expo connecté au même compte sur iPhone, Wokwi avec les fichiers actuels et les services sains. Exécuter `task up`, puis `task test` avant la présentation. Ne pas exposer des identifiants dans une capture.
-
-| Étape | Action | Preuve attendue à recueillir |
+| | Limite | Amélioration justifiée |
 | --- | --- | --- |
-| 1 | Ouvrir l'application et démarrer Wokwi | Première mesure reçue et heure de réception |
-| 2 | Commander les deux lampes séparément | Capture Wokwi et états mobiles cohérents |
-| 3 | Modifier température/humidité | Valeurs concordantes dans Wokwi, mobile et base |
-| 4 | Passer au-dessus puis sous 28 °C | Alerte puis retour normal sur mesure récente |
-| 5 | Actualiser l'historique | Plusieurs points réellement enregistrés, avec leurs heures |
-| 6 | Arrêter puis relancer Wokwi | Données anciennes, puis reprise sans relancer l'application |
-| 7 | `task api:stop`, actualiser l'historique | Erreur d'historique ; direct MQTT toujours utilisable si Wokwi fonctionne |
-| 8 | `task api:start`, réactualiser | Retour de l'historique et conservation des anciennes valeurs |
+| Enzo | L’app dépend d’Expo Go et d’un PC. La file se vide si la carte perd le courant | Garder la file en mémoire permanente, car nous perdrions jusqu’à 10 minutes de mesures |
+| Frize | Le mode lab n’est pas chiffré entre le téléphone et le PC. Pas de mise à jour à distance | VPS avec certificat public d’abord, car un jeton est lisible sur le réseau : nous l’avons capturé |
 
-Pour chaque étape, noter la date, la version testée et l'observation réelle dans [la recette](recette-13.md). Ces lignes sont un protocole, pas des résultats déjà acquis. La démonstration complète des automatismes, des réglages, de la fermeture de l'application et des pannes de l'extension reste à réaliser après les tâches 15–17.
+## Questions probables
 
-En cas d'échec du réseau public, présenter les preuves déjà collectées et les tests isolés en les identifiant comme tels ; ne pas annoncer une réussite en direct. Ne pas modifier les paramètres normaux pour accélérer une démonstration sans signaler explicitement le mode de test.
+### Application et temps réel (Enzo)
 
-## Questions possibles
+- **Pourquoi Expo et pas Flutter ?** Un seul langage avec l’API, et un essai sur iPhone sans Mac. Le temps de réponse dépend surtout du réseau. Nous n’avons pas mesuré Flutter.
+- **Pourquoi MQTT et pas HTTP ?** La carte et l’app reçoivent les messages sans interroger en boucle. 82 octets contre 368 par relevé. Il n’était pas plus rapide dans notre test.
+- **Pourquoi QoS 1 ?** Une commande perdue se voit. Pendant une coupure, 74 sur 100 arrivent en QoS 0, 100 en QoS 1.
+- **Pourquoi pas QoS 2 ?** Recevoir deux fois « allumée » ne change rien. QoS 2 ajouterait des échanges inutiles.
+- **Broker en panne ou carte hors ligne ?** Si le broker ne répond pas, on ne sait rien de la carte : « Service injoignable ». S’il répond et publie la dernière volonté de la carte : « Carte hors ligne ».
+- **Pourquoi 15 secondes ?** C’est 1,5 fois le délai de 10 s annoncé par la carte. Plus court, un Wi-Fi faible donnerait de fausses alertes.
+- **Que fait la carte sans réseau ?** Elle applique ses règles et garde 128 relevés, environ 10 minutes.
+- **Pourquoi ne pas mettre les commandes en attente hors ligne ?** Un chauffage allumé une heure trop tard serait une surprise. L’app bloque et l’explique.
+- **Et la batterie ?** Pas mesurée, seulement estimée : 4 à 9 % par heure, app ouverte. On part de l’autonomie vidéo annoncée par Apple et on suppose une à deux fois cette consommation.
+- **Qu’est-ce qui serait différent avec une simulation ?** Nous n’aurions pas eu de vraie coupure électrique à mesurer, ni un capteur de lumière à étalonner.
 
-- **Pourquoi une API ?** Pour lire l'historique sans distribuer le jeton InfluxDB au téléphone.
-- **Pourquoi MQTT et HTTP ?** MQTT pour les échanges directs ; HTTP pour une lecture filtrée de l'historique.
-- **Docker sécurise-t-il tout ?** Il rend l'installation reproductible et fournit une isolation ; il ne remplace ni authentification, ni ACL, ni chiffrement des accès exposés.
-- **Pourquoi le broker reste connecté quand Wokwi est arrêté ?** La connexion du téléphone concerne EMQX ; l'objet est une autre connexion.
-- **Une donnée retained est-elle actuelle ?** C'est un snapshot mémorisé ; elle ne prouve pas la présence actuelle de l'objet.
-- **La baisse à 16 °C refroidit-elle immédiatement la pièce ?** Non, c'est une consigne future de chauffage simulé, distincte de la mesure.
-- **Qu'est-ce qui manque ?** Validation du circuit PIR/LDR dans Wokwi, moteur autonome, contrat et stockage des réglages, arbitrage manuel, durcissement de production et preuves de recette complètes.
+### Sécurité et production (Frize)
 
-## État des livrables
+- **Que se passe-t-il si on vole le téléphone ?** On révoque son identité : la connexion est coupée. Le jeton est dans le stockage sécurisé de l’iPhone.
+- **Et si on vole la carte ?** Son jeton peut être extrait. Il ne donne que les droits de la carte, et on le révoque.
+- **Votre projet est-il chiffré ?** Entre la carte et le serveur, oui. Entre le téléphone et le PC, pas en mode lab. Le mode HTTPS existe, ses services sont testés, mais pas encore l’iPhone.
+- **Docker suffit-il pour la sécurité ?** Non. Il isole les services. Les droits, le chiffrement et les mots de passe restent nécessaires.
+- **RGPD : où est la donnée personnelle ?** La présence révèle des habitudes. D’où 30 jours maximum, export, suspension et effacement dans l’app.
+- **Êtes-vous conformes à ETSI EN 303 645 ?** Non, c’est une auto-évaluation. Le principal écart est la mise à jour à distance.
+- **Votre CI fonctionne-t-elle ?** Elle est écrite : tests, audit, intégration. Donner son état réel du jour. Le déploiement reste manuel.
+- **Pourquoi InfluxDB ?** Des mesures datées toutes les 5 s et une suppression automatique à 30 jours. Pour des comptes, nous ajouterions une base relationnelle.
+- **Combien coûte la production ?** 99 dollars par an pour Apple, certificat gratuit, plus un serveur et un domaine dont le prix est à relever.
 
-Les documents et commandes sont préparés. Les contrôles et tests déjà effectués sont référencés dans `docs/docker.md` et `docs/recette-13.md`. Les captures et l'enregistrement de la démonstration finale restent à produire. Le code de travail contient encore des modifications non committées : conserver une version de référence avant l'oral et ne pas annoncer une livraison Git finalisée sans ce contrôle.
+### Pour les deux
+
+- **De quoi êtes-vous le moins satisfaits ?** Reprendre sa limite du tableau.
+- **Que feriez-vous avec une semaine de plus ?** Le serveur avec certificat public, puis la mise à jour à distance.
+- **Comment avez-vous travaillé ?** Décrire la vraie répartition et un vrai désaccord ou blocage.
+
+Si on ne sait pas : « Nous ne l’avons pas testé. Voici comment nous le vérifierions. »

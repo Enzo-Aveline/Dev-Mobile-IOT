@@ -34,3 +34,9 @@ Voir [la procédure et les preuves de sécurité](securite-18.md). Sur le PC : s
 La notice de confidentialité, l’export paginé NDJSON, la suspension d’historique et l’effacement confirmé de toute la pièce sont intégrés dans l’application. La conservation reste à 30 jours selon le choix explicite du responsable. Une borne persistante bloque les rejeux après effacement. Les sauvegardes gérées expirent après 7 jours par un service Docker sans réseau. Voir le [fonctionnement et la recette](securite-18.md#confidentialité-et-exercice-des-droits).
 
 L’export a été vérifié sur deux pages consécutives du bucket réel, sans chevauchement. La recette complète de suspension, effacement InfluxDB et rejeu utilise un bucket temporaire supprimé après le test. L’historique de la pièce réelle est conservé. La vérification de l’interface native sur iPhone reste liée à la configuration HTTPS reportée au VPS.
+
+## Vérifications du 15 décembre 2026
+
+Les résultats datés sont dans [docs/preuves](preuves/) et expliqués dans [choix et mesures](choix-et-mesures.md).
+
+Restent non validés : le mode HTTPS sur iPhone, la mise à jour à distance de la carte, la consommation de batterie (estimée seulement), VoiceOver, l’exécution de la CI sur GitHub et le déploiement sur un VPS.

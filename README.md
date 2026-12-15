@@ -8,7 +8,9 @@ Projet pédagogique React Native / IoT.
 
 La [documentation technique détaillée](docs/documentation-technique.md) décrit l’architecture, le matériel, les contrats MQTT et API, la résilience, la sécurité, la confidentialité et les procédures d’exploitation.
 
-Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
+Les résultats mesurés et les comparaisons sont dans [choix et mesures](docs/choix-et-mesures.md), la suite dans [le plan de production](docs/plan-production.md).
+
+**Démonstration sur iPhone :** `task up:local`, puis `task pair` et scanner le QR code dans l’app. Ce mode n’est pas chiffré entre le téléphone et le PC : réseau de confiance seulement.
 
 ## Structure
 
@@ -18,7 +20,8 @@ Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 - `hardware/uno-r4-smartroom/` : adaptation pour l'UNO R4 WiFi physique, réseau et capteurs configurables.
 - `api/` et `collector/` : historique HTTPS et collecte MQTT vers InfluxDB.
 - `compose.secure.yaml`, `enrollment/`, `infra/` et `Taskfile.yml` : services locaux dans Docker.
-- `docs/validation.md` : preuves et vérifications restantes.
+- `docs/preuves/` : résultats datés ; `scripts/preuves/` : scripts pour les refaire.
+- `.github/workflows/ci.yml` : tests et audits automatiques.
 
 ## Tout démarrer avec Docker
 
@@ -40,7 +43,9 @@ task logs            # Journaux (Ctrl+C quitte l'affichage)
 task qr              # Retrouver le QR code Expo
 task down            # Tout arrêter, conserver l'historique
 task restart         # Reprendre après un changement de réseau/configuration
-task test            # Tests API/collecteur et TypeScript dans Docker
+task pair            # QR code pour associer le téléphone
+task broker:logs     # Connexions au broker, sans mot de passe
+task test            # Tests des services et TypeScript dans Docker
 ```
 
 L’interface InfluxDB est sur `https://localhost:8086`, uniquement sur le PC ; les identifiants administrateur sont dans `infra/.env`. L’API et le collecteur utilisent chacun un jeton limité. Pour choisir l’adresse annoncée : `SECURITY_HOST=192.168.1.10 task up`. Après un changement d’adresse, recompiler l’Arduino et actualiser l’association mobile.
@@ -76,11 +81,11 @@ Voir [la procédure API](docs/api.md) pour démarrer le serveur et afficher l’
 
 ## Recette complète
 
-Suivre [la recette de la tâche 13](docs/recette-13.md) et relever les preuves des scénarios.
+Les essais récents sont dans [docs/preuves](docs/preuves/). La [recette de la tâche 13](docs/recette-13.md) décrit l’ancienne version simulée.
 
 ## Sécurité et oral
 
-Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI. Le [plan oral](docs/preparation-oral.md) décrit encore l’ancienne version et reste à mettre à jour.
+Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI. Le [plan d’oral](docs/preparation-oral.md) donne le déroulé, le plan de secours et les questions probables.
 
 ## Firmware et simulation
 

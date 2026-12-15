@@ -1,5 +1,7 @@
 # Tâche 15 — circuit et télémétrie étendus
 
+> **Archive.** Cette page décrit une étape antérieure du projet. L’installation actuelle est décrite dans la [documentation technique](documentation-technique.md).
+
 Source : [tâche Notion 15](https://app.notion.com/p/410d8ec18af4818b9026faa20746ce8a). Le code du circuit, du firmware et de la chaîne mobile/collecte est étendu. La validation du circuit dans Wokwi et sur téléphone reste à réaliser. La logique d'occupation et les automatismes relèvent de la tâche 16.
 
 ## Charger les fichiers dans Wokwi

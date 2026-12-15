@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle, type StyleProp } from 'react-native';
 import Svg, { Path, Circle, Rect, Line, Polyline } from 'react-native-svg';
-export const colors = { bg: '#F5F4F0', card: '#FFFFFF', text: '#202B29', muted: '#77817B', line: '#E4E7E0', green: '#266454', mint: '#E3EDE6', lime: '#DCE9AA', amber: '#AC6D2F', danger: '#B3463B' };
+export const colors = { bg: '#F5F4F0', card: '#FFFFFF', text: '#202B29', muted: '#5C6660', line: '#E4E7E0', green: '#266454', mint: '#E3EDE6', lime: '#DCE9AA', amber: '#8A5420', danger: '#B3463B' };
 export type IconName = 'home' | 'activity' | 'settings' | 'sun' | 'moon' | 'drop' | 'person' | 'heat' | 'bulb' | 'lamp' | 'arrow' | 'check' | 'wifi' | 'refresh' | 'clock' | 'power' | 'alert' | 'leaf' | 'chevron';
 export function Icon({ name, size = 22, color = colors.text }: { name: IconName; size?: number; color?: string }) {
   const paths: Partial<Record<IconName, ReactNode>> = {

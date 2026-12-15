@@ -1,0 +1,7 @@
+Commande : node scripts/preuves/qos.cjs
+Date : 2026-12-15T11:31:16+01:00
+Broker isolé eclipse-mosquitto:2.0.22 ; 100 commandes par essai, une toutes les 20 ms ; perte de 500 ms puis coupure au milieu ; 3 essais
+QoS 0 avec coupure : reçues 74, 74, 74 sur 100 ; doublons 0, 0, 0
+QoS 1 avec coupure : reçues 100, 100, 100 sur 100 ; doublons 0, 0, 0
+QoS 0 sans coupure : latence médiane 0.34 ms sur 200 messages (boucle locale du PC)
+QoS 1 sans coupure : latence médiane 0.36 ms sur 200 messages (boucle locale du PC)
