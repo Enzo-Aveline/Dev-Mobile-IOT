@@ -10,7 +10,7 @@ const dir=path.join(root,'.security');
 const run=(cmd,args,options={})=>{const p=spawnSync(cmd,args,{stdio:'inherit',...options});if(p.status!==0)throw new Error(`${cmd} failed`);return p.stdout;};
 const local=process.env.SMARTROOM_LOCAL_HTTP==='1';
 const prod=process.env.SMARTROOM_PROD==='1';
-const composeFiles=(withLocal,args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...(prod?['-f','compose.prod.yaml']:[]),...(withLocal?['-f','compose.local.yaml']:[]),...args]);
+const composeFiles=(withLocal,args)=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml',...(prod?['-f','compose.prod.yaml']:[]),...(withLocal&&!prod?['-f','compose.local.yaml']:[]),...args]);
 const composeOutput=args=>run('docker',['compose','--env-file','infra/.env','--env-file','.security/compose.env','-f','compose.secure.yaml','-f','compose.local.yaml',...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 const compose=(...args)=>composeFiles(local,args);
 const privateAddress=value=>require('node:net').isIPv4(value)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value);
@@ -29,7 +29,7 @@ function code(principal){
 // Shows a QR code holding the service address and a one-time code (10 minutes). Nothing is written elsewhere.
 function pairingQr(){
   const env=readEnv('.security/compose.env');
-  const localMode=composeOutput(['ps','-q','local-http']).trim()!=='';
+  const localMode=!prod&&composeOutput(['ps','-q','local-http']).trim()!=='';
   code('mobile-1');
   const value=fs.readFileSync(path.join(dir,'outbox/mobile-1-code.txt'),'utf8').trim();
   const url=localMode?`http://${env.SECURITY_HOST}:9080`:`https://${env.SECURITY_HOST}:8443`;
@@ -50,7 +50,7 @@ async function backup(){
 async function up(){
   if(local && !privateAddress(host()))throw new Error('Local HTTP mode is restricted to a private LAN address; use task up');
   prepare();
-  if(!local)composeFiles(true,['rm','-s','-f','local-http']); // Leaving local mode closes its HTTP ports.
+  if(!local&&!prod)composeFiles(true,['rm','-s','-f','local-http']); // Leaving local mode closes its HTTP ports.
   const migrated=fs.existsSync(path.join(dir,'enabled'));
   if(!migrated){await backup();await provisionInflux(dir);fs.writeFileSync(path.join(dir,'enabled'),'migration-pending\n',{mode:0o600});}
   // Remove the diagnostic broker and old public-broker clients; keep all data volumes.
