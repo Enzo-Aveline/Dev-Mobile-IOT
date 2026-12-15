@@ -6,6 +6,7 @@ define('CASTOR_USE_CHDIR', true);
 use Castor\Attribute\AsArgument;
 use Castor\Attribute\AsTask;
 
+use function Castor\context;
 use function Castor\io;
 use function Castor\run;
 
@@ -14,15 +15,28 @@ const COMPOSE_PROD = COMPOSE . ' -f compose.prod.yaml';
 const SMARTROOM_DIR = 'hardware/uno-r4-smartroom';
 const FQBN = 'arduino:renesas_uno:unor4wifi';
 
+/** @param array<string,string> $environment */
+function sh(string $command, array $environment = [], bool $tty = false): void
+{
+    $context = context();
+    if ($environment) {
+        $context = $context->withEnvironment($environment);
+    }
+    if ($tty) {
+        $context = $context->withTty();
+    }
+    run($command, $context);
+}
+
 function compose(string $args, bool $tty = false, bool $prod = false): void
 {
-    run(($prod ? COMPOSE_PROD : COMPOSE) . ' ' . $args, tty: $tty);
+    sh(($prod ? COMPOSE_PROD : COMPOSE) . ' ' . $args, tty: $tty);
 }
 
 /** @param array<string,string> $environment */
 function security(string $args, array $environment = []): void
 {
-    run('node scripts/security.cjs ' . $args, environment: $environment);
+    sh('node scripts/security.cjs ' . $args, $environment);
 }
 
 function arduinoPort(): string
@@ -155,13 +169,13 @@ function arduino_upload(): void
 #[AsTask(name: 'monitor', namespace: 'arduino', description: "Affiche les messages USB de l'Arduino (115200 bauds)")]
 function arduino_monitor(): void
 {
-    run('arduino-cli monitor --port ' . escapeshellarg(arduinoPort()) . ' --config baudrate=115200', tty: true);
+    sh('arduino-cli monitor --port ' . escapeshellarg(arduinoPort()) . ' --config baudrate=115200', tty: true);
 }
 
 #[AsTask(name: 'permissions', namespace: 'arduino', description: "Autorise durablement l'accès USB à l'Arduino branchée (sudo dans le terminal)")]
 function arduino_permissions(): void
 {
-    run('bash scripts/arduino-access.sh', tty: true);
+    sh('bash scripts/arduino-access.sh', tty: true);
 }
 
 #[AsTask(name: 'smartroom:setup', namespace: 'arduino', description: 'Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée')]

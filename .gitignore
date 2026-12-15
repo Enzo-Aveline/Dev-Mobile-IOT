@@ -16,3 +16,5 @@ mobile/public/smartroom.mobileconfig
 mobile/public/smartroom-https-ca.cer
 
 **/__pycache__/
+
+.castor.stub.php
