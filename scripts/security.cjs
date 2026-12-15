@@ -55,6 +55,11 @@ async function up(){
   if(!migrated){await backup();await provisionInflux(dir);fs.writeFileSync(path.join(dir,'enabled'),'migration-pending\n',{mode:0o600});}
   // Remove the diagnostic broker and old public-broker clients; keep all data volumes.
   run('docker',['compose','--env-file','infra/.env','-f','compose.yaml','stop','api','collector','mobile','mosquitto']);
+  // The historical InfluxDB container created its volumes as root; the secure profile runs it as the current user.
+  if(!migrated||fs.readFileSync(path.join(dir,'enabled'),'utf8').trim()==='migration-pending'){
+    run('docker',['compose','--env-file','infra/.env','-f','compose.yaml','stop','influxdb']);
+    run('docker',['run','--rm','--user','root','--entrypoint','chown','-v','smartroom-data_influx-data:/data','-v','smartroom-data_influx-config:/config','influxdb:2.7.12','-R',`${process.getuid()}:${process.getgid()}`,'/data','/config']);
+  }
   compose('up','-d','--build','--wait','--wait-timeout','120','secure-mqtt');
   for(const [service,id]of [['api','api-1'],['collector','collector-1']])if(!fs.existsSync(path.join(dir,'clients',service,'session.json')))code(id);
   compose('up','-d','--build','--wait','--wait-timeout','180');
