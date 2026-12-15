@@ -1,0 +1,27 @@
+{$SMARTROOM_DOMAIN} {
+  @mobile path /v1/*
+  handle @mobile {
+    reverse_proxy https://enrollment:8443 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+  handle /mqtt {
+    reverse_proxy https://secure-mqtt:8884 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+  handle {
+    reverse_proxy https://api:3001 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+}

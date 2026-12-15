@@ -1,0 +1,24 @@
+# Profil de production : à ajouter après compose.secure.yaml (voir scripts/server/deploy.sh).
+# Caddy porte le certificat public ; seuls 80, 443, 8443 et 8883 sont publiés.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      SMARTROOM_DOMAIN: ${SECURITY_HOST}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SECURITY_DIR}/public:/trust:ro
+      - caddy-data:/data
+    networks: [app]
+  api:
+    ports: !reset []
+  secure-mqtt:
+    ports: !override ['8883:8883']
+    environment:
+      SECURITY_ALLOWED_ORIGINS: https://${SECURITY_HOST}
+  mobile:
+    profiles: [dev]
+volumes:
+  caddy-data:

@@ -2,6 +2,7 @@ version: '3'
 
 vars:
   COMPOSE: docker compose --env-file infra/.env --env-file .security/compose.env -f compose.secure.yaml
+  COMPOSE_PROD: '{{.COMPOSE}} -f compose.prod.yaml'
 
 tasks:
   default:
@@ -198,3 +199,64 @@ tasks:
     desc: Réapplique les effacements et la rétention après une restauration InfluxDB
     cmds:
       - node scripts/privacy.cjs reconcile
+
+  prod:setup:
+    desc: "Production : prépare les certificats privés pour SECURITY_HOST (le domaine)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs setup
+
+  prod:up:
+    desc: "Production : construit et démarre tous les services avec Caddy (SECURITY_HOST = domaine)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs up
+
+  prod:down:
+    desc: "Production : arrête les services en conservant les données"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs down
+
+  prod:restart:
+    desc: "Production : redémarre les services"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs restart
+
+  prod:status:
+    desc: "Production : état des services"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs status
+
+  prod:logs:
+    desc: "Production : suit les journaux (Ctrl+C pour quitter)"
+    cmds:
+      - '{{.COMPOSE_PROD}} logs -f --tail=50'
+
+  prod:code:
+    desc: "Production : crée un code privé de 10 minutes (ex. task prod:code -- arduino-1)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - 'node scripts/security.cjs code {{.CLI_ARGS}}'
+
+  prod:pair:
+    desc: "Production : affiche le QR code qui associe le téléphone"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs qr
+
+  prod:revoke:
+    desc: "Production : révoque les accès d’un appareil (ex. task prod:revoke -- mobile-1)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - 'node scripts/security.cjs revoke {{.CLI_ARGS}}'
