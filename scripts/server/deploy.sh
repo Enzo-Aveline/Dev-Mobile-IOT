@@ -76,8 +76,24 @@ export SECURITY_HOST="$DOMAIN"
 umask 077
 castor prod:setup
 
+# La première phase (migration) crée les volumes InfluxDB avec root comme propriétaire ;
+# le profil sécurisé fait tourner InfluxDB en utilisateur 1000 : on rend les volumes à cet utilisateur.
+fix_influx_volumes() {
+  docker stop smartroom-data-influxdb-1 >/dev/null 2>&1 || true
+  for v in smartroom-data_influx-data smartroom-data_influx-config; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then
+      docker run --rm --user root --entrypoint chown -v "$v":/v influxdb:2.7.12 -R "$(id -u):$(id -g)" /v
+    fi
+  done
+}
+
 log "Construction et démarrage des services (profil production)"
-castor prod:up
+fix_influx_volumes
+if ! castor prod:up; then
+  log "Échec du démarrage : correction des droits des volumes InfluxDB puis nouvel essai"
+  fix_influx_volumes
+  castor prod:up
+fi
 
 log "Contrôles"
 sleep 5
