@@ -1,0 +1,22 @@
+Essai de sauvegarde et restauration InfluxDB - 15 décembre 2026, 12 h 39
+Source : base réelle, en HTTPS, sans arrêt ni modification.
+Copie : conteneur influxdb:2.7.12 jetable, sans réseau, supprimé après l'essai.
+Commandes : influx backup, transfert par tar, influx setup, influx restore --full.
+Période comparée : 2026-11-16T00:00Z à 2026-12-15T11:37Z.
+Archive : 143 360 octets.
+
+Nombre de valeurs      source    copie
+heating_state            2090     2090
+lamp_state               3536     3536
+room_automation         95634    95634
+room_light              12185    12185
+room_presence           11418    11418
+room_sensors            13554    13554
+TOTAL                  138417   138417
+
+Limites : même PC, pas de VPS. Seuls les nombres de valeurs sont comparés.
+Les secrets, les associations et la confidentialité ne sont pas testés ici.
+
+Le même jour : Caddyfile proposé accepté par "caddy validate" (Caddy 2.11.9),
+compose.prod.yaml proposé accepté par "docker compose config".
+Validation de syntaxe seulement : aucun déploiement.

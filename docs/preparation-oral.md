@@ -96,7 +96,8 @@ Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier
 - **Êtes-vous conformes à ETSI EN 303 645 ?** Non, c’est une auto-évaluation. Le principal écart est la mise à jour à distance.
 - **Votre CI fonctionne-t-elle ?** Elle est écrite : tests, audit, intégration. Donner son état réel du jour. Le déploiement reste manuel.
 - **Pourquoi InfluxDB ?** Des mesures datées toutes les 5 s et une suppression automatique à 30 jours. Pour des comptes, nous ajouterions une base relationnelle.
-- **Combien coûte la production ?** 99 dollars par an pour Apple, certificat gratuit, plus un serveur et un domaine dont le prix est à relever.
+- **Combien coûte la production ?** 99 dollars par an pour Apple, certificat gratuit. Nous avons déjà le VPS ; le prix du domaine est à relever.
+- **Avez-vous déjà déployé ?** Non. Le VPS existe et le dossier de mise en production est écrit. La sauvegarde et la restauration ont été essayées sur le PC : 138 417 valeurs avant et après.
 
 ### Pour les deux
 

@@ -927,7 +927,7 @@ La création récurrente de nouveaux snapshots, leur chiffrement au repos et leu
 
 ## Migration vers un VPS
 
-La cible VPS reste à déployer et à valider. La transition demande les éléments suivants.
+Le VPS est disponible, mais SmartRoom n’y est pas encore déployé. La procédure complète est dans [le dossier de mise en production](plan-production.md). La transition demande les éléments suivants.
 
 - Un domaine stable et sa configuration DNS.
 - Un certificat HTTPS reconnu par les téléphones pour les services publiés.
@@ -1086,7 +1086,7 @@ Dans le navigateur InfluxDB, `_measurement` est le nom de la série, `_field` le
 - [Automatisation locale](automatisation-16.md)
 - [Interface mobile](mobile-17.md)
 - [Choix techniques et mesures](choix-et-mesures.md)
-- [Plan de mise en production](plan-production.md)
+- [Dossier de mise en production](plan-production.md)
 - [Validations et résultats](validation.md)
 - [Notice intégrée à l’application](../shared/privacy/notice.json)
 
