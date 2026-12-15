@@ -118,7 +118,18 @@ Ce choix n’a pas fait l’objet d’un test comparatif. Avec plusieurs logemen
 
 ## 8. Accessibilité et usage hors ligne
 
-**Contrastes.** Le niveau AA des règles WCAG demande au moins 4,5 pour un texte courant. Six couleurs sur huit ne l’atteignaient pas. Elles ont été corrigées.
+**Interface.** Elle a été refaite le 15 décembre, après lecture de ce que recommandent ou font d’autres apps de maison connectée.
+
+| Constat | Source | Dans SmartRoom |
+| --- | --- | --- |
+| L’état doit se voir tout de suite et se changer en un geste | [Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/) | Une grande tuile par lampe, entièrement tactile |
+| La couleur seule ne suffit pas | [Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/) | Couleur, icône et texte ensemble |
+| Les appareils sont regroupés par pièce | [Apple](https://www.apple.com/au/ios/home) | L’écran principal dessine la pièce selon les capteurs |
+| Des utilisateurs se plaignent d’automatismes inexpliqués | [Unstar](https://unstar.app/blog/apple-home-google-home-alexa-smartthings-home-assistant-smart-home-apps-ranked-2026), avis de 1 à 3 étoiles | La raison de la décision est affichée sous la pièce |
+
+Une tuile ne devient jaune qu’après la réponse de la carte. **Limite :** aucun utilisateur extérieur n’a testé cette interface.
+
+**Contrastes.** Le niveau AA des règles WCAG demande au moins 4,5 pour un texte courant. Dans la première version, six couleurs sur huit ne l’atteignaient pas. Elles ont été corrigées. Dans l’interface refaite, les 17 couples vérifiés passent, avec un minimum de 4,68 ([calcul](preuves/2026-12-15-contraste-refonte.txt)). Le tableau montre la correction de la première version.
 
 | Texte | Avant | Après |
 | --- | --- | --- |
@@ -137,6 +148,6 @@ Ce choix n’a pas fait l’objet d’un test comparatif. Avec plusieurs logemen
 
 - Le mode HTTPS complet sur l’iPhone.
 - La consommation de batterie du téléphone seule (estimée en section 5 ; nos relevés comprennent le partage de connexion) et celle de la carte.
-- VoiceOver et l’agrandissement du texte. Certains textes restent petits (10 à 11 points).
+- VoiceOver et l’agrandissement du texte. Le plus petit texte fait 12 points.
 - La mise à jour à distance de la carte : elle n’existe pas.
 - La précision des lux : le capteur n’est pas étalonné.

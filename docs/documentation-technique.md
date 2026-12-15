@@ -643,11 +643,13 @@ Les enregistrements portent `time`, `measurement`, `field`, `value`, `device` et
 | Écran | Responsabilité |
 | --- | --- |
 | Association | QR code (ou saisie du code), notice de confidentialité ; la caméra n’est demandée qu’au moment du scan |
-| Pièce | Mesures, occupation, état de connexion et commandes des équipements |
+| Pièce | Dessin de la pièce selon les capteurs, mesures, raison de l’automatisme et commandes des équipements |
 | Activité | Mesures graphiques et événements historiques |
 | Réglages | Consignes, horaires, délais, diagnostics et confidentialité |
 
-`App.tsx` gère les onglets. `useRoom.ts` gère les échanges MQTT et les échantillons reçus. `api.ts` ajoute le jeton HTTP et la pièce à chaque requête. `security.tsx` gère le cycle d’association.
+`App.tsx` gère les onglets. `useRoom.ts` gère les échanges MQTT et les échantillons reçus. `api.ts` ajoute le jeton HTTP et la pièce à chaque requête. `security.tsx` gère le cycle d’association. `components/RoomScene.tsx` dessine la pièce et `components/ui.tsx` regroupe les couleurs et les composants communs.
+
+Le dessin suit l’état confirmé : une lampe n’y est allumée qu’après la réponse de la carte. Il devient gris quand l’état est inconnu. La dissociation du téléphone demande une confirmation.
 
 ### État de connexion
 
