@@ -71,8 +71,10 @@ verify() {
   if [ "$h" -gt "$MAX_AGE_HOURS" ]; then echo "  ✗ trop ancienne (plus de ${MAX_AGE_HOURS} h)"; ok=0; else echo "  ✓ récente"; fi
   if [ -s "$d/influx.tar" ] && tar -tf "$d/influx.tar" >/dev/null 2>&1; then echo "  ✓ influx.tar lisible ($(tar -tf "$d/influx.tar" | wc -l | tr -d ' ') fichiers)"; else echo "  ✗ influx.tar absent ou illisible"; ok=0; fi
   if [ -s "$d/secrets.tar.gz" ] && tar -tzf "$d/secrets.tar.gz" >/dev/null 2>&1; then
-    local missing=""
-    for f in infra/.env .security/compose.env .security/public/https-ca.pem; do tar -tzf "$d/secrets.tar.gz" | grep -qx "$f" || missing="$missing $f"; done
+    local missing="" listing
+    # Liste lue une fois : « tar | grep -q » échoue sous pipefail (grep quitte tôt, tar reçoit SIGPIPE).
+    listing="$(tar -tzf "$d/secrets.tar.gz")"
+    for f in infra/.env .security/compose.env .security/public/https-ca.pem; do grep -qxF "$f" <<<"$listing" || missing="$missing $f"; done
     if [ -z "$missing" ]; then echo "  ✓ secrets.tar.gz lisible, fichiers clés présents"; else echo "  ✗ secrets.tar.gz : fichiers manquants :$missing"; ok=0; fi
   else echo "  ✗ secrets.tar.gz absent ou illisible"; ok=0; fi
   if [ -f "$d/secrets.tar.gz" ]; then
