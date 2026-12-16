@@ -54,13 +54,24 @@ run() {
 
 list() {
   [ -d "$BACKUP_DIR" ] || { echo "Aucune sauvegarde ($BACKUP_DIR absent)."; return 0; }
-  local n=0 d
-  for d in $(find "$BACKUP_DIR" -maxdepth 1 -type d -name 'auto-*' ! -name '*.partial' | sort); do
+  local B="" D="" G="" R="" Z=""
+  if [ -t 1 ]; then B=$'\033[1m'; D=$'\033[2m'; G=$'\033[32m'; R=$'\033[31m'; Z=$'\033[0m'; fi
+  local n=0 d name s when h idx sec state age
+  printf '\n%sSauvegardes SmartRoom%s  %s(toutes les 3 h, conservées 7 jours)%s\n\n' "$B" "$Z" "$D" "$Z"
+  printf '  %s%-19s  %-10s  %8s  %8s  %s%s\n' "$D" "DATE" "ÂGE" "INFLUXDB" "SECRETS" "ÉTAT" "$Z"
+  for d in $(find "$BACKUP_DIR" -maxdepth 1 -type d -name 'auto-*' ! -name '*.partial' | sort -r); do
     [ -f "$d/complete" ] || continue
-    printf '%-28s âge %3s h   %s\n' "$(basename "$d")" "$(age_hours "$d")" "$(du -sh "$d" | cut -f1)"; n=$((n+1))
+    name="$(basename "$d")"; s="${name#auto-}"
+    when="${s:0:4}-${s:4:2}-${s:6:2} ${s:9:2}:${s:11:2}:${s:13:2}"
+    h="$(age_hours "$d")"; if [ "$h" -lt 1 ]; then age="< 1 h"; else age="il y a ${h} h"; fi
+    idx="$(du -h "$d/influx.tar" 2>/dev/null | cut -f1)"; sec="$(du -h "$d/secrets.tar.gz" 2>/dev/null | cut -f1)"
+    if [ -s "$d/influx.tar" ] && [ -s "$d/secrets.tar.gz" ]; then state="${G}✓ complète${Z}"; else state="${R}✗ incomplète${Z}"; fi
+    [ "$n" -gt 0 ] || state="$state  ${D}← dernière${Z}"
+    printf '  %-19s  %-10s  %8s  %8s  %s\n' "$when" "$age" "${idx:--}" "${sec:--}" "$state"
+    n=$((n+1))
   done
-  [ "$n" -gt 0 ] || echo "Aucune sauvegarde complète."
-  [ "$n" -gt 0 ] || return 1
+  if [ "$n" -eq 0 ]; then echo "  Aucune sauvegarde complète."; return 1; fi
+  printf '\n  %s%d sauvegardes, %s au total dans %s%s\n\n' "$D" "$n" "$(du -sh "$BACKUP_DIR" | cut -f1)" "$BACKUP_DIR" "$Z"
 }
 
 verify() {
