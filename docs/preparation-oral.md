@@ -8,7 +8,7 @@ Soutenance du 16 décembre 2026, 30 minutes, Enzo et Frize. Les phrases sont des
 
 ## Déroulé
 
-Hypothèse : environ 21 minutes de présentation avec démo, 9 minutes de questions. À adapter si le jury annonce un autre partage.
+Hypothèse : environ 22 minutes de présentation avec démo, 8 minutes de questions. À adapter si le jury annonce un autre partage.
 
 | Temps | Slide | Qui | Message à faire passer |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ Hypothèse : environ 21 minutes de présentation avec démo, 9 minutes de questi
 | 1:15 – 2:00 | 3. Montage | Enzo | Vraie carte, vrais capteurs. Les lampes et le chauffage sont représentés par la matrice |
 | 2:00 – 2:45 | 4. Règles | Enzo | La carte décide, l’humain garde la priorité 5 minutes |
 | 2:45 – 4:00 | 5. Architecture actuelle | Frize | Chaque boîte en une phrase |
-| 4:00 – 4:30 | 6. Architecture de production | Frize | Le VPS remplace le PC. C’est la cible, pas encore en service |
+| 4:00 – 4:30 | 6. Architecture de production | Frize | C’est la configuration finale : tout passe par notre serveur |
 | 4:30 – 5:15 | 7. Trajet d’une commande | Enzo | L’app affiche « allumée » seulement après la réponse de la carte |
 | 5:15 – 6:00 | 8. Trajet d’une mesure | Enzo | La carte garde la mesure jusqu’au « bien reçu » |
 | 6:00 – 6:45 | 9. Passerelle | Frize | Le vigile : il chiffre, vérifie et coupe |
@@ -32,15 +32,16 @@ Hypothèse : environ 21 minutes de présentation avec démo, 9 minutes de questi
 | 17:15 – 18:00 | 18. Attaques | Frize | Ce que nous avons tenté, et le défaut trouvé |
 | 18:00 – 18:45 | 19. QR code | Frize | Une seule utilisation, 10 minutes |
 | 18:45 – 19:15 | 20. Données personnelles | Frize | La présence révèle des habitudes |
-| 19:15 – 20:00 | 21. Où nous en sommes | Frize | Testé, écrit, pas encore testé |
+| 19:15 – 20:00 | 21. Où nous en sommes | Frize | Testé, en service, pas encore fait |
 | 20:00 – 20:30 | 22. Ce qui manque | Les deux | L’ordre des prochaines étapes |
-| 20:30 – 21:15 | 23. Synthèse | Les deux | Deux résultats, puis chacun une limite et une amélioration |
-| 21:15 – 30:00 | Questions | Les deux | Celui qui a fait la partie répond, l’autre complète |
-| Sur question | 24 à 26. Annexes | Selon le sujet | Trois gestes, étapes de mise en production, sauvegarde |
+| 20:30 – 21:00 | 23. D’Expo Go aux stores | Enzo | Compiler, tester, publier : c’est la suite, rien n’est commencé |
+| 21:00 – 21:45 | 24. Synthèse | Les deux | Deux résultats, puis chacun une limite et une amélioration |
+| 21:45 – 30:00 | Questions | Les deux | Celui qui a fait la partie répond, l’autre complète |
+| Sur question | 25 à 28. Annexes | Selon le sujet | Trois gestes, étapes de mise en production, sauvegarde, vraie carte ou simulateur |
 
 **En retard ?** Passer vite les slides 4, 9, 19 et 20. Ne jamais couper la démo, les résultats ni la slide 21.
 
-**Mot à ne pas dire :** « c’est en production ». Dire « en production, ce sera ainsi », puis montrer la slide 21.
+**Mot à ne pas dire :** « c’est terminé ». Dire « le serveur et la carte sont en service ; l’app s’ouvre encore avec Expo Go », puis montrer la slide 21.
 
 ## Démo, 5 minutes
 
@@ -51,7 +52,7 @@ Hypothèse : environ 21 minutes de présentation avec démo, 9 minutes de questi
 | 3 | Réchauffer le capteur au-dessus de 28 °C | « L’alerte apparaît sur une mesure réelle » |
 | 4 | Débrancher la carte, attendre environ 15 s | « Le broker répond toujours : c’est la carte qui manque, et l’app le dit » |
 | 5 | Pendant l’attente, montrer l’historique | « Les anciennes mesures restent consultables » |
-| 6 | Frize lance `task broker:logs` | « Le broker a écrit exceeded timeout : il a coupé la carte muette » |
+| 6 | Frize lance `castor broker:logs` sur le serveur | « Le broker a écrit exceeded timeout : il a coupé la carte muette » |
 | 7 | Rebrancher | « Elle revient sans être réassociée » |
 | 8 | Quitter l’app 10 s, puis y revenir | « iOS l’a suspendue. Elle rouvre une session sans nouveau QR code » |
 
@@ -63,10 +64,13 @@ La durée du retour n’a pas été mesurée : continuer à parler, ne pas annon
 
 ## Avant de partir et sur place
 
+- [ ] Ne pas lancer `task up`, `up:local`, `setup` ni `test` sur le PC : cela remplacerait le fichier de sécurité de la carte.
 - [ ] iPhone et PC chargés, câble USB de la carte, rallonge.
 - [ ] Partage de connexion de l’iPhone actif, PC et carte dessus.
-- [ ] `task up:local`, puis `task status` : tous les services sont sains.
-- [ ] L’adresse du PC n’a pas changé. Si elle change, la carte doit être recompilée : le vérifier la veille.
+- [ ] https://smartroom.frize.xyz/health répond. Frize a un accès SSH ouvert au serveur.
+- [ ] La carte connaît le Wi-Fi utilisé dans la salle et ce réseau laisse sortir les ports 8443 et 8883 : le vérifier la veille.
+- [ ] Expo est lancé sur le PC : l’app s’ouvre encore avec Expo Go.
+- [ ] Température de la pièce relevée : si elle dépasse déjà 28 °C, l’alerte sera active avant l’étape 3.
 - [ ] L’app affiche « Pièce connectée ». Ne pas la dissocier.
 - [ ] Présentation ouverte et copie PDF sur le PC, captures de `docs/preuves/` ouvertes.
 - [ ] Vidéo de la démo enregistrée la veille sur l’iPhone.
@@ -79,6 +83,7 @@ La durée du retour n’a pas été mesurée : continuer à parler, ne pas annon
 | Le réseau de la salle bloque | Utiliser le partage de connexion de l’iPhone |
 | La carte ne revient pas | Expliquer la file avec la preuve de la coupure de 60 s |
 | L’alerte ne se déclenche pas | Passer à l’étape suivante, montrer l’historique |
+| Le serveur ne répond pas | Montrer que la carte applique encore ses règles, puis passer à la vidéo |
 | Le PC tombe | Présentation depuis le téléphone, puis captures |
 
 Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier, et ce qu’il prouve. » Ne jamais présenter un enregistrement comme du direct.
@@ -87,14 +92,15 @@ Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier
 
 | | Limite | Amélioration justifiée |
 | --- | --- | --- |
-| Enzo | L’app dépend d’Expo Go et d’un PC. La file se vide si la carte perd le courant | Garder la file en mémoire permanente, car nous perdrions jusqu’à 10 minutes de mesures |
-| Frize | Le mode lab n’est pas chiffré entre le téléphone et le PC. Pas de mise à jour à distance | VPS avec certificat public d’abord, car un jeton est lisible sur le réseau : nous l’avons capturé |
+| Enzo | L’app dépend encore d’Expo Go. La file se vide si la carte perd le courant | Garder la file en mémoire permanente, car nous perdrions jusqu’à 10 minutes de mesures |
+| Frize | Sauvegarde automatique et surveillance pas encore vérifiées sur le serveur. Pas de mise à jour à distance | Sauvegarde chaque nuit avec une copie ailleurs d’abord, car une panne du serveur ferait perdre l’historique |
 
 ## Questions probables
 
 ### Application et temps réel (Enzo)
 
 - **Pourquoi Expo et pas Flutter ?** Un seul langage avec l’API, et un essai sur iPhone sans Mac. Le temps de réponse dépend surtout du réseau. Nous n’avons pas mesuré Flutter.
+- **Comment mettre l’app sur les stores ?** EAS Build la compile dans le cloud, sans Mac, et EAS Submit l’envoie. Il reste à créer les comptes, un identifiant d’app et une politique de confidentialité. Un nouveau compte Google personnel impose 12 testeurs pendant 14 jours.
 - **Pourquoi MQTT et pas HTTP ?** La carte et l’app reçoivent les messages sans interroger en boucle. 82 octets contre 368 par relevé. Il n’était pas plus rapide dans notre test.
 - **Pourquoi QoS 1 ?** Une commande perdue se voit. Pendant une coupure, 74 sur 100 arrivent en QoS 0, 100 en QoS 1.
 - **Pourquoi pas QoS 2 ?** Recevoir deux fois « allumée » ne change rien. QoS 2 ajouterait des échanges inutiles.
@@ -109,19 +115,20 @@ Phrase utile : « La démo ne répond pas. Voici le même essai enregistré hier
 
 - **Que se passe-t-il si on vole le téléphone ?** On révoque son identité : la connexion est coupée. Le jeton est dans le stockage sécurisé de l’iPhone.
 - **Et si on vole la carte ?** Son jeton peut être extrait. Il ne donne que les droits de la carte, et on le révoque.
-- **Votre projet est-il chiffré ?** Entre la carte et le serveur, oui. Entre le téléphone et le PC, pas en mode lab. Le mode HTTPS existe, ses services sont testés, mais pas encore l’iPhone.
+- **Votre projet est-il chiffré ?** Oui, des deux côtés : HTTPS et WSS pour le téléphone, TLS pour la carte. Seul le mode lab, sur le PC, ne l’était pas pour le téléphone : c’est là que nous avons capturé un jeton.
 - **Docker suffit-il pour la sécurité ?** Non. Il isole les services. Les droits, le chiffrement et les mots de passe restent nécessaires.
 - **RGPD : où est la donnée personnelle ?** La présence révèle des habitudes. D’où 30 jours maximum, export, suspension et effacement dans l’app.
 - **Êtes-vous conformes à ETSI EN 303 645 ?** Non, c’est une auto-évaluation. Le principal écart est la mise à jour à distance.
 - **Votre CI fonctionne-t-elle ?** Oui : le 15 décembre, elle a réussi deux fois sur GitHub, en une minute environ. Elle lance les tests, l’audit des dépendances et l’essai de sécurité. Le déploiement reste manuel.
 - **Pourquoi InfluxDB ?** Des mesures datées toutes les 5 s et une suppression automatique à 30 jours. Pour des comptes, nous ajouterions une base relationnelle.
-- **Combien coûte la production ?** 99 dollars par an pour Apple, certificat gratuit. Nous avons déjà le VPS ; le prix du domaine est à relever.
-- **Avez-vous déjà déployé ?** Non. Le VPS existe et le dossier de mise en production est écrit. La sauvegarde et la restauration ont été essayées sur le PC : 138 417 valeurs avant et après.
+- **Combien coûte la production ?** Certificat gratuit. Pour les stores : 99 dollars par an pour Apple, 25 dollars une seule fois pour Google. Nous avons déjà le VPS ; le prix du domaine est à relever.
+- **Avez-vous déjà déployé ?** Oui, le 15 décembre, sur notre serveur. La carte et l’iPhone passent par lui. La sauvegarde et la restauration, elles, n’ont été essayées que sur le PC : 138 417 valeurs avant et après.
+- **Vos mesures viennent-elles du serveur ?** Non. Les 81 ms et les essais de coupure ont été mesurés sur le réseau local, avant le déploiement.
 
 ### Pour les deux
 
 - **De quoi êtes-vous le moins satisfaits ?** Reprendre sa limite du tableau.
-- **Que feriez-vous avec une semaine de plus ?** Le serveur avec certificat public, puis la mise à jour à distance.
+- **Que feriez-vous avec une semaine de plus ?** La sauvegarde automatique du serveur, l’app sur TestFlight, puis la mise à jour à distance.
 - **Comment avez-vous travaillé ?** Décrire la vraie répartition et un vrai désaccord ou blocage.
 
 Si on ne sait pas : « Nous ne l’avons pas testé. Voici comment nous le vérifierions. »
