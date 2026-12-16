@@ -8,6 +8,19 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
+# Mode cron : bash scripts/server/check.sh cron
+#   .security/check.last.log     détail du dernier contrôle (sans couleurs)
+#   .security/check.history.log  une ligne par contrôle (OK / ÉCHEC + ✗ éventuels), 500 lignes max
+if [ "${1:-}" = cron ]; then
+  umask 077
+  last=.security/check.last.log; hist=.security/check.history.log
+  bash "${BASH_SOURCE[0]}" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$last"; rc=${PIPESTATUS[0]}
+  if [ "$rc" = 0 ]; then line="OK"; else line="ÉCHEC : $(grep '✗' "$last" | sed 's/^ *✗ //' | paste -sd ';' -)"; fi
+  echo "$(date '+%F %T') $line" >> "$hist"
+  tail -n 500 "$hist" > "$hist.tmp" && mv "$hist.tmp" "$hist"
+  exit "$rc"
+fi
+
 REMOTE_ONLY="${CHECK_REMOTE_ONLY:-0}"
 DOMAIN="${DOMAIN:-}"
 [ -n "$DOMAIN" ] || DOMAIN="$(awk -F= '$1=="SECURITY_HOST"{print $2}' .security/compose.env 2>/dev/null)"

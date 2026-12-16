@@ -20,3 +20,7 @@ mobile/public/smartroom-https-ca.cer
 **/__pycache__/
 
 .castor.stub.php
+
+# Firmware signé reçu d'un collègue : contient le mot de passe Wi-Fi compilé, ne jamais committer.
+Piece jointe/
+.DS_Store

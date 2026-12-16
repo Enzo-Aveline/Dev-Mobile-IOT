@@ -102,6 +102,12 @@ cron_line="0 */3 * * * cd $APP_DIR && bash scripts/server/backup.sh cron"
 echo "Tâche cron installée : $cron_line"
 bash scripts/server/backup.sh run || echo "Première sauvegarde impossible pour l'instant : relancer avec « castor prod:backup »."
 
+log "Contrôle automatique (toutes les heures)"
+check_line="0 * * * * cd $APP_DIR && bash scripts/server/check.sh cron"
+{ crontab -l 2>/dev/null | grep -v 'scripts/server/check.sh' || true; echo "$check_line"; } | crontab -
+echo "Tâche cron installée : $check_line"
+echo "Résultats : $APP_DIR/.security/check.history.log (une ligne par heure) et check.last.log (détail)"
+
 log "Contrôles"
 sleep 5
 curl -fsS --max-time 15 "https://$DOMAIN/health" && echo " <- https://$DOMAIN/health OK" \
