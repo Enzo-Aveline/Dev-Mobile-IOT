@@ -6,6 +6,7 @@ const path=require('node:path');
 const { X509Certificate }=require('node:crypto');
 const { EnrollmentState, GrantError }=require('./state');
 const { BrokerControl }=require('./broker');
+const { FirmwareStore }=require('./firmware');
 
 async function readBody(req) {
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new GrantError(415,'content_type','Un document JSON est attendu.');
@@ -14,7 +15,7 @@ async function readBody(req) {
   try{const value=JSON.parse(Buffer.concat(chunks).toString());if(value && typeof value==='object' && !Array.isArray(value))return value;}catch{}
   throw new GrantError(400,'invalid_json','Document JSON invalide.');
 }
-function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.now }) {
+function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.now, firmware=null }) {
   if(!tls?.key || !tls?.cert)throw new Error('HTTPS certificate and key are required');
   const attempts=new Map();
   const server=https.createServer({...tls,minVersion:'TLSv1.2'},async(req,res)=>{
@@ -29,17 +30,29 @@ function createServer({ state, tls, allowedOrigins=[], ready=()=>true, now=Date.
     if(url.pathname==='/health' && req.method==='GET')return send(ready()?200:503,{status:ready()?'ok':'unavailable'});
     if(url.pathname==='/v1/privacy' && req.method==='GET')return send(200,require('../shared/privacy/notice.json'));
     if(url.pathname==='/v1/ca' && req.method==='GET')return send(200,{version:1,ca:state.ca,fingerprintSha256:new X509Certificate(state.ca).fingerprint256});
-    if(req.method!=='POST' || !['/v1/enroll','/v1/refresh','/v1/confirm'].includes(url.pathname))return send(404,{error:'Route inconnue.'});
-    if(!ready())return send(503,{error:'Le service de connexion est indisponible.'});
+    const download=firmware && req.method==='GET' && url.pathname.match(/^\/v1\/fw\/([A-Za-z0-9_-]{22})$/);
+    if(!download && (req.method!=='POST' || !['/v1/enroll','/v1/refresh','/v1/confirm'].includes(url.pathname)))return send(404,{error:'Route inconnue.'});
+    if(!download && !ready())return send(503,{error:'Le service de connexion est indisponible.'});
     const key=req.socket.remoteAddress,at=now();
     for(const [ip,v]of attempts)if(v.until<=at)attempts.delete(ip);
     if(!attempts.has(key) && attempts.size>=1000)return send(429,{error:'Trop de demandes.'});
     const limit=attempts.get(key)||{count:0,until:at+60000};attempts.set(key,limit);
     if(++limit.count>30)return send(429,{error:'Trop de demandes. Patientez une minute.'});
+    if(download){
+      let file=null;
+      try{file=firmware.take(download[1]);}catch{console.error('Firmware file unavailable');}
+      if(!file)return send(404,{error:'Lien invalide, expiré ou déjà utilisé.'});
+      res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':file.length});return res.end(file);
+    }
     try {
       const body=await readBody(req),field=url.pathname==='/v1/enroll'?'code':'refreshToken';
       if(Object.keys(body).length!==1 || typeof body[field]!=='string')throw new GrantError(400,'invalid_request','Demande invalide.');
       const result=field==='code'?await state.enroll(body.code):url.pathname==='/v1/confirm'?await state.confirm(body.refreshToken):await state.refresh(body.refreshToken);
+      // A broken release must never prevent the card from renewing its access.
+      if(firmware && result.client){
+        try{const offer=firmware.offer(result.client,req.headers['x-smartroom-firmware'],req.headers['x-smartroom-ota']);if(offer)result.firmware=offer;}
+        catch{console.error('Firmware release ignored: invalid or incomplete');}
+      }
       return send(200,result);
     } catch(error) { return send(error instanceof GrantError?error.status:503,{error:error instanceof GrantError?error.message:'Association indisponible.',code:error instanceof GrantError?error.code:'unavailable'}); }
   });
@@ -79,7 +92,7 @@ if(require.main===module) {
   const broker=new BrokerControl({...config.broker,ca,principals:config.principals});
   const state=new EnrollmentState({file:path.join(base,'private/state.json'),registry:path.join(base,'registry/api-sessions.json'),
     principals:config.principals,endpoints:config.endpoints,ca,broker,accessSeconds:config.accessSeconds||900});
-  const server=createServer({state,ready:()=>broker.ready,allowedOrigins:config.allowedOrigins,
+  const server=createServer({state,firmware:new FirmwareStore({dir:path.join(base,'firmware')}),ready:()=>broker.ready,allowedOrigins:config.allowedOrigins,
     tls:{key:fs.readFileSync(path.join(base,'tls/https.key')),cert:fs.readFileSync(path.join(base,'tls/https.crt'))}});
   server.listen(8443,'0.0.0.0',()=>console.log('HTTPS enrollment listening on port 8443'));
   const admin=createAdmin(state,path.join(base,'private/admin.sock'),path.join(base,'outbox'));

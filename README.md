@@ -109,6 +109,8 @@ Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque L
 
 Le firmware pilote la LED par MQTT et conserve le test de connexion.
 
+La [mise à jour à distance de l’Arduino](docs/ota.md) est codée, mais pas encore essayée sur la carte ni déployée.
+
 ## Références
 
 - https://docs.expo.dev/more/create-expo/

@@ -22,6 +22,8 @@ class SensorHistory {
   int64_t pendingTime = 0, lastTime = 0;
   char acknowledgment[24] = {};
 public:
+  unsigned pending() const { return count; }
+
   void add(const HistorySample& sample) {
     if (count == capacity) {
       head = (head + 1) % capacity;

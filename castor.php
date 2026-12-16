@@ -181,7 +181,7 @@ function arduino_permissions(): void
 #[AsTask(name: 'smartroom:setup', namespace: 'arduino', description: 'Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée')]
 function arduino_smartroom_setup(): void
 {
-    run("arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2'");
+    run("arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2' 'Crypto@0.4.0'");
     run('test -f ' . SMARTROOM_DIR . '/config.local.h || install -m 600 ' . SMARTROOM_DIR . '/config.example.h ' . SMARTROOM_DIR . '/config.local.h');
 }
 
@@ -201,6 +201,25 @@ function arduino_smartroom_upload(): void
     requireUsbPort('Port USB inaccessible : vérifier le branchement et les permissions.');
     arduino_smartroom_build();
     run('arduino-cli upload --verify --fqbn ' . FQBN . ' --port ' . escapeshellarg(arduinoPort()) . ' --input-dir .arduino-build/uno-r4-smartroom');
+}
+
+#[AsTask(name: 'init', namespace: 'ota', description: 'Crée une seule fois la clé qui signe les mises à jour de l’Arduino (reste sur ce PC)')]
+function ota_init(): void
+{
+    run("arduino-cli lib install 'Crypto@0.4.0'");
+    run('node scripts/ota.cjs init');
+}
+
+#[AsTask(name: 'release', namespace: 'ota', description: 'Compile et signe une nouvelle version de l’Arduino pour ce serveur')]
+function ota_release(string $host): void
+{
+    run('node scripts/ota.cjs release ' . escapeshellarg($host));
+}
+
+#[AsTask(name: 'publish', namespace: 'ota', description: 'Met la version signée à disposition de la carte (compte@serveur ; sans argument : ce PC)')]
+function ota_publish(string $target = ''): void
+{
+    run('node scripts/ota.cjs publish ' . ($target === '' ? '' : escapeshellarg($target)));
 }
 
 #[AsTask(name: 'test', namespace: 'automation', description: 'Vérifie les règles locales et les contrats de réglages sans attendre les temporisations réelles')]

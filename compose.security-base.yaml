@@ -37,6 +37,7 @@ services:
       - ${SECURITY_DIR:-./.security}/private:/security/private
       - ${SECURITY_DIR:-./.security}/registry:/security/registry
       - ${SECURITY_DIR:-./.security}/outbox:/security/outbox
+      - ${SECURITY_DIR:-./.security}/firmware:/security/firmware:ro
       - ${SECURITY_DIR:-./.security}/public:/security/public:ro
       - ${SECURITY_DIR:-./.security}/tls:/security/tls:ro
     networks: [mqtt-backbone, app]

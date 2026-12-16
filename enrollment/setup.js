@@ -11,6 +11,7 @@ function lanEndpoint(host,ports,prod) {
 }
 function setup({dir,host,prefix='smartroom/demo-7e4c918b',room='room-1',device='esp32-1',accessSeconds=900,ports={enrollment:8443,mqtt:8883,wss:8884}}) {
   generatePki(dir,host);
+  fs.mkdirSync(path.join(dir,'firmware'),{recursive:true,mode:0o700}); // Signed Arduino releases (docs/ota.md).
   const privacyFile=path.join(dir,'privacy/state.json');
   const {loadPolicy,savePolicy}=require('../shared/privacy/policy');
   savePolicy(privacyFile,loadPolicy(privacyFile));

@@ -369,6 +369,13 @@ void sampleSensors() {
   history.add(sample);
 }
 
+// Last step before a verified update: leave cleanly, the board restarts by itself.
+void leaveBroker() {
+  if (mqtt.connected()) { mqtt.publish(statusTopic.c_str(),"offline",true); mqtt.disconnect(); }
+  transport.stop();
+  mqttWasConnected = false;
+}
+
 bool networkReady() {
   const unsigned long now = millis();
   if (SMARTROOM_WIFI_SSID[0] == '\0') {
@@ -494,6 +501,7 @@ void setup() {
   pinMode(SMARTROOM_LDR_PIN, INPUT);
 #endif
   Serial.println("SmartRoom UNO R4 WiFi : firmware pret");
+  firmwareUpdater.announce();
   Serial.println("Matrice LED : G=grande lampe, P=petite lampe, C=chauffage ; OFF au demarrage");
   Serial.print("Modele DHT (0=inconnu/desactive) : ");
   Serial.println(SMARTROOM_DHT_TYPE);
@@ -523,7 +531,10 @@ void loop() {
   association.pollSerial();
   pollPresence();
   applyAutomation();
-  if (networkReady()) maintainMqtt();
+  if (networkReady()) {
+    maintainMqtt();
+    firmwareUpdater.loop(history.pending(), SMARTROOM_ENROLLMENT_HOST, SMARTROOM_ENROLLMENT_PORT, SMARTROOM_HTTPS_CA, leaveBroker);
+  }
   publishControl();
   if (millis() - lastSample >= SAMPLE_MS) {
     lastSample = millis();

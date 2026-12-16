@@ -115,7 +115,7 @@ tasks:
   arduino:smartroom:setup:
     desc: Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée
     cmds:
-      - arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2'
+      - arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2' 'Crypto@0.4.0'
       - 'test -f hardware/uno-r4-smartroom/config.local.h || install -m 600 hardware/uno-r4-smartroom/config.example.h hardware/uno-r4-smartroom/config.local.h'
 
   arduino:smartroom:build:
@@ -157,6 +157,22 @@ tasks:
       - '{{.COMPOSE}} run --rm --build --no-deps collector npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps mobile npm run typecheck'
       - npm --prefix enrollment test
+
+  ota:init:
+    desc: Crée une seule fois la clé qui signe les mises à jour de l’Arduino (reste sur ce PC)
+    cmds:
+      - arduino-cli lib install 'Crypto@0.4.0'
+      - node scripts/ota.cjs init
+
+  ota:release:
+    desc: "Compile et signe une nouvelle version de l’Arduino (ex. task ota:release -- mon.domaine)"
+    cmds:
+      - 'node scripts/ota.cjs release {{.CLI_ARGS}}'
+
+  ota:publish:
+    desc: "Met la version signée à disposition de la carte (ex. task ota:publish -- compte@serveur ; sans argument : ce PC)"
+    cmds:
+      - 'node scripts/ota.cjs publish {{.CLI_ARGS}}'
 
   security:setup:
     desc: Prépare les certificats locaux et l’adresse HTTPS (SECURITY_HOST pour un VPS)

@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <EEPROM.h>
 #include <AutomationProtocol.h>
+#include "ota_update.h"
 #if __has_include("security.local.h")
 #include "security.local.h"
 #else
@@ -42,7 +43,7 @@ class SecureAssociation {
       Serial.print("Diagnostic HTTPS : TCP=");Serial.print(reachable?"ok":"injoignable");Serial.print(" IP=");Serial.print(WiFi.localIP());Serial.print(" firmware WiFi=");Serial.print(WiFi.firmwareVersion());Serial.print(" UTC=");Serial.println(WiFi.getTime());
       return false;
     }
-    https.print(String("POST ")+route+" HTTP/1.1\r\nHost: "+SMARTROOM_ENROLLMENT_HOST+":"+SMARTROOM_ENROLLMENT_PORT+"\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+body.length()+"\r\n\r\n"+body);
+    https.print(String("POST ")+route+" HTTP/1.1\r\nHost: "+SMARTROOM_ENROLLMENT_HOST+":"+SMARTROOM_ENROLLMENT_PORT+"\r\nContent-Type: application/json\r\nConnection: close\r\n"+firmwareUpdater.headers()+"Content-Length: "+body.length()+"\r\n\r\n"+body);
     const uint32_t start=millis();String line;unsigned total=0;int length=-1;bool first=true,headers=false;
     while(millis()-start<12000 && !headers && (https.available()||https.connected())){
       if(!https.available()){delay(1);continue;}char c=https.read();if(++total>8192){https.stop();return false;}
@@ -108,6 +109,7 @@ public:
     if(!save(refresh)){lifetime=0;refreshToken="";Serial.println("Association : stockage EEPROM impossible, nouveau code requis");return false;}
     issuerEpoch = static_cast<uint32_t>(d["expiresAt"].as<double>() / 1000.0) - seconds;
     refreshToken=refresh;brokerHost=host;brokerPort=port;username=user;password=pass;ca=root;issuedAt=millis();lifetime=seconds*1000UL;
+    firmwareUpdater.offer(d["firmware"]);
     Serial.println("Association HTTPS valide ; identifiants temporaires renouveles");return true;
   }
 };
