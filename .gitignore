@@ -11,7 +11,7 @@ dist/
 .arduino-build/
 hardware/uno-r4-smartroom/config.local.h
 .security/
-hardware/uno-r4-smartroom/security.local.h
+security.local.h
 hardware/uno-r4-smartroom/ota_key.local.h
 .ota/
 mobile/public/smartroom.mobileconfig
