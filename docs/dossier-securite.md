@@ -1,6 +1,6 @@
 # SmartRoom — dossier de sécurité
 
-Version du 15 décembre 2026. Ce dossier remplace la version du 26 novembre, qui décrivait l’ancienne installation (Wokwi et broker public). Les commandes d’exploitation sont dans [la documentation technique](documentation-technique.md#installation-et-commandes).
+Version du 17 décembre 2026. Ce dossier remplace la version du 26 novembre, qui décrivait l’ancienne installation (Wokwi et broker public). Les commandes d’exploitation sont dans [la documentation technique](documentation-technique.md#installation-et-commandes).
 
 ## 1. Ce que l’on protège
 
@@ -23,7 +23,7 @@ flowchart LR
   E -.->|"accès temporaires"| M
 ```
 
-Seuls la passerelle, l’API et l’enrôlement sont joignables depuis le réseau, ainsi qu’Expo pendant le développement. Mosquitto n’a aucun port publié. InfluxDB n’est ouvert que sur le PC.
+Seuls la passerelle, l’API et l’enrôlement sont joignables depuis le réseau, ainsi qu’Expo pendant le développement. Mosquitto n’a aucun port publié. En développement, InfluxDB n’est ouvert que sur le PC. En production, le téléphone passe par Caddy, sur le port 443, et InfluxDB est joignable depuis Internet sur le port 8086, en HTTPS et avec authentification. Ce port est à fermer ou à restreindre.
 
 ## 2. Quatre identités, quatre jeux de droits
 
@@ -44,14 +44,14 @@ Chaque appareil s’associe avec un code aléatoire de 32 octets, valable 10 min
 
 Le mode lab (`task up:local`) évite d’installer un certificat sur le téléphone pendant les tests. Le mode sécurisé (`task up`) impose TLS partout.
 
-| | Lab | Sécurisé, sur le PC | Production visée |
+| | Lab | Sécurisé, sur le PC | Production |
 | --- | --- | --- | --- |
 | Téléphone → services | HTTP et WS, en clair | HTTPS et WSS | HTTPS et WSS |
 | Arduino → broker | MQTT TLS | MQTT TLS | MQTT TLS |
-| Certificat | Aucun côté téléphone | Autorité privée à installer | Autorité publique |
+| Certificat | Aucun côté téléphone | Autorité privée à installer | Autorité publique (Let’s Encrypt) pour le téléphone, privée pour la carte |
 | Code et jetons exigés | Oui | Oui | Oui |
 | Hébergement | PC, réseau privé | PC | VPS avec domaine |
-| État | En service | Services testés, iPhone à valider | À réaliser |
+| État | Réservé aux tests | Services testés | En service depuis le 15 décembre |
 
 **Démonstration.** La même requête, avec un jeton fictif, a été enregistrée au niveau du réseau dans les deux modes :
 
@@ -79,7 +79,9 @@ Tests réalisés le 15 décembre 2026 sur notre propre installation, depuis le P
 | Envoyer 5 Ko à l’enrôlement | Refusé (413) |
 | Joindre InfluxDB ou Mosquitto (1883) depuis le Wi-Fi | Ports fermés |
 
-La suite `task security:test` complète ces essais dans une installation isolée : 10 tests unitaires et 7 scénarios réussis. Elle couvre les droits par topic, l’origine de l’app, la perte de l’objet, la rotation des accès, la révocation et l’expiration lorsque l’enrôlement est arrêté.
+Le 17 décembre, le serveur de production a été contrôlé depuis Internet : API sans jeton refusée (401), broker sans identifiants refusé, ports 1883, 3443, 8081 et 8884 fermés, port 8086 d’InfluxDB ouvert.
+
+La suite `task security:test` complète ces essais dans une installation isolée : 16 tests unitaires et 7 scénarios réussis. Elle couvre les droits par topic, l’origine de l’app, la perte de l’objet, la rotation des accès, la révocation et l’expiration lorsque l’enrôlement est arrêté.
 
 Le broker journalise chaque connexion, déconnexion et abonnement avec l’identité et l’heure, sans mot de passe (`task broker:logs`).
 
@@ -89,7 +91,7 @@ Le broker journalise chaque connexion, déconnexion et abonnement avec l’ident
 | --- | --- | --- |
 | Le mode lab expose les jetons sur le Wi-Fi | Forte sur un réseau partagé | Réseau de confiance seulement, HTTPS public en production |
 | `npm audit` de l’app : 11 alertes, dont 1 critique et 1 élevée | Corrigée : il reste 6 alertes modérées, sans correctif compatible avec notre version d’Expo | Suivre les mises à jour d’Expo |
-| La passerelle refusait l’app en HTTPS : son origine n’était pas autorisée | Corrigée et testée en installation isolée | Valider sur l’iPhone |
+| La passerelle refusait l’app en HTTPS : son origine n’était pas autorisée | Corrigée et testée en installation isolée | Connexion utilisée avec l’iPhone en production le 16 décembre |
 | Un accès physique à l’Arduino peut permettre d’extraire son jeton | Moyenne | Révocation ; composant sécurisé sur un produit réel |
 
 API, collecteur et enrôlement : aucune alerte connue ce même jour. Ces essais ne remplacent pas un audit externe.
@@ -117,10 +119,10 @@ Cette norme définit des exigences de base pour les objets connectés grand publ
 | --- | --- | --- |
 | Pas de mot de passe universel | Fait | Accès aléatoires, propres à chaque identité |
 | Signalement des vulnérabilités | À faire | Contact existant, sans procédure publiée |
-| Mises à jour logicielles | **Non couvert** | Mise à jour de l’Arduino par câble USB, pas d’OTA |
+| Mises à jour logicielles | Partiel | OTA signée en place sur la carte et le serveur, installation complète à distance à constater |
 | Stockage sûr des secrets | Partiel | Stockage sécurisé sur iPhone, pas sur l’Arduino |
-| Communications sûres | Partiel | TLS en mode sécurisé, HTTP côté téléphone en lab |
-| Surface d’attaque réduite | Fait | Broker et base non exposés, conteneurs sans privilèges |
+| Communications sûres | Fait en production | TLS partout, HTTP côté téléphone seulement en lab |
+| Surface d’attaque réduite | Partiel | Broker non exposé, conteneurs sans privilèges, mais InfluxDB joignable sur le port 8086 |
 | Protection des données personnelles | Fait en mode sécurisé | Section 5 |
 | Résistance aux pannes | Fait et mesuré | Broker coupé 60 s : 10 mesures sur 10 récupérées |
 | Suppression simple des données | Fait | Effacement depuis l’app |
@@ -128,9 +130,9 @@ Cette norme définit des exigences de base pour les objets connectés grand publ
 
 ## 7. Limites et priorités
 
-1. **Passer sur un VPS** avec un domaine et un certificat public, puis valider le parcours HTTPS complet sur iPhone.
-2. **Garder l’intégration continue au vert** : tests et audit ont réussi sur GitHub le 15 décembre. Le déploiement reste manuel.
-3. **Prévoir des mises à jour à distance signées** pour l’objet : c’est l’écart le plus net avec la norme.
-4. **Exploiter les journaux** : ils existent, mais personne n’est alerté en cas de connexions refusées répétées.
+1. **Fermer ou restreindre le port 8086** d’InfluxDB sur le serveur de production.
+2. **Garder l’intégration continue au vert** : tests et audit ont réussi sur GitHub le 17 décembre, avec `.github/workflows/ci.yml`. Le déploiement reste manuel.
+3. **Prouver la mise à jour à distance signée** : elle est en place, mais l’installation complète d’une nouvelle version reste à constater sur la carte.
+4. **Exploiter les journaux** : ils existent, mais personne n’est alerté en cas d’échec d’un contrôle ou de connexions refusées répétées.
 
 Le choix principal est assumé : des accès courts, révocables et séparés par rôle demandent plus de travail qu’un mot de passe partagé, mais un appareil compromis ne donne pas le contrôle de toute l’installation.

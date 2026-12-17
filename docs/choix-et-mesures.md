@@ -1,6 +1,6 @@
 # SmartRoom — choix techniques et mesures
 
-Version du 15 décembre 2026. Ce document sépare **ce que nous avons mesuré** de **ce qui vient d’une source**. Les fichiers de résultats sont dans `docs/preuves/`, les scripts dans `scripts/preuves/`.
+Version du 17 décembre 2026. Ce document sépare **ce que nous avons mesuré** de **ce qui vient d’une source**. Les fichiers de résultats sont dans `docs/preuves/`, les scripts dans `scripts/preuves/`.
 
 ## 1. L’essentiel
 
@@ -64,11 +64,11 @@ La file contient 128 relevés, soit environ 10 minutes. Au-delà, les plus ancie
 | Lampe allumée et confirmée par la carte | 0,26 s, sur un seul essai |
 | 20 échanges en QoS 0 | Médiane 109 ms, minimum 60 ms, maximum 312 ms |
 
+Ces temps ne valent pas pour le serveur de production, en service depuis le 15 décembre : ils restent à mesurer avec lui.
+
 QoS 0 n’a pas été plus rapide ici. Avec une seule série par niveau, à 20 minutes d’écart, l’écart peut venir du réseau : nous n’en tirons pas de classement.
 
-Ces temps ne valent pas pour un futur serveur distant : ils devront être repris.
-
-**Batterie : estimation, pas une mesure.** Apple annonce 22 h de vidéo en streaming sur [iPhone 16 Pro](https://support.apple.com/en-us/121031) et 27 h sur [iPhone 17](https://www.apple.com/iphone-17/specs/), soit 3,7 à 4,5 % par heure. Nous supposons que l’app ouverte consomme entre une et deux fois autant.
+**Batterie : estimation, pas une mesure.** Apple annonce 22 h de vidéo en streaming sur [iPhone 16 Pro](https://support.apple.com/en-us/121031) et 27 h sur [iPhone 17](https://www.apple.com/iphone-17/specs/), soit 3,7 à 4,5 % par heure. Nous supposons que l’app ouverte consomme entre une et deux fois autant. Le partage de connexion, qui consomme aussi, n’est pas compris. Ces valeurs restent à vérifier par un relevé réel de l’app seule. Observé sur nos captures du 15 décembre, partage de connexion actif : 71 % à 11 h 53, 69 % à 12 h 00, 64 % à 12 h 19 avec le téléphone en charge. Soit 7 points en 26 minutes. Ce n’est pas la consommation de l’app : le partage de connexion et les autres usages sont compris, et l’heure de début de la charge n’est pas connue.
 
 | Usage | Par heure | En 30 min | Statut |
 | --- | --- | --- | --- |
@@ -76,17 +76,9 @@ Ces temps ne valent pas pour un futur serveur distant : ils devront être repris
 | App ouverte, écran allumé | 4 à 9 % | 2 à 5 % | Estimé |
 | App en arrière-plan | Moins de 1 % | Moins de 0,5 % | Estimé : iOS suspend l’app |
 
-Le partage de connexion, qui consomme aussi, n’est pas compris. Ces valeurs restent à vérifier par un relevé réel de l’app seule.
-
-**Observé sur nos captures du 15 décembre**, app utilisée et partage de connexion actif :
-
-| Heure | Batterie |
+| ![Mesure de latence](preuves/2026-12-15-latence-qos1.png) | ![Carte hors ligne](preuves/2026-12-15-app-carte-hors-ligne.png) |
 | --- | --- |
-| 11 h 53 | 71 % |
-| 12 h 00 | 69 % |
-| 12 h 19 | 64 %, téléphone en charge |
-
-Soit 7 points en 26 minutes. Ce n’est pas la consommation de l’app : le partage de connexion et les autres usages sont compris, et l’heure de début de la charge n’est pas connue.
+| Mesure de latence sur l’iPhone, 15 décembre 2026 | Carte débranchée : l’app le signale |
 
 ## 6. Expo, Flutter ou natif
 
@@ -118,18 +110,9 @@ Ce choix n’a pas fait l’objet d’un test comparatif. Avec plusieurs logemen
 
 ## 8. Accessibilité et usage hors ligne
 
-**Interface.** Elle a été refaite le 15 décembre, après lecture de ce que recommandent ou font d’autres apps de maison connectée.
+**Contrastes.** Le niveau AA des règles WCAG demande au moins 4,5 pour un texte courant. Dans la première version, six couleurs sur huit ne l’atteignaient pas. Elles ont été corrigées. Dans l’interface refaite le 15 décembre, les 17 couples vérifiés passent, avec un minimum de 4,68. Le tableau montre la correction de la première version.
 
-| Constat | Source | Dans SmartRoom |
-| --- | --- | --- |
-| L’état doit se voir tout de suite et se changer en un geste | [Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/) | Une grande tuile par lampe, entièrement tactile |
-| La couleur seule ne suffit pas | [Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/) | Couleur, icône et texte ensemble |
-| Les appareils sont regroupés par pièce | [Apple](https://www.apple.com/au/ios/home) | L’écran principal dessine la pièce selon les capteurs |
-| Des utilisateurs se plaignent d’automatismes inexpliqués | [Unstar](https://unstar.app/blog/apple-home-google-home-alexa-smartthings-home-assistant-smart-home-apps-ranked-2026), avis de 1 à 3 étoiles | La raison de la décision est affichée sous la pièce |
-
-Une tuile ne devient jaune qu’après la réponse de la carte. **Limite :** aucun utilisateur extérieur n’a testé cette interface.
-
-**Contrastes.** Le niveau AA des règles WCAG demande au moins 4,5 pour un texte courant. Dans la première version, six couleurs sur huit ne l’atteignaient pas. Elles ont été corrigées. Dans l’interface refaite, les 17 couples vérifiés passent, avec un minimum de 4,68 ([calcul](preuves/2026-12-15-contraste-refonte.txt)). Le tableau montre la correction de la première version.
+L’interface refaite suit quatre constats. L’état se voit tout de suite et se change en un geste ([Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/)) : une grande tuile par lampe. La couleur ne suffit pas seule ([Nielsen Norman Group](https://www.nngroup.com/articles/smart-device-best-practices/)) : nous ajoutons une icône et un texte. Les appareils sont regroupés par pièce ([Apple](https://www.apple.com/au/ios/home)) : l’écran principal dessine la pièce selon les capteurs. Des utilisateurs se plaignent d’automatismes inexpliqués ([Unstar](https://unstar.app/blog/apple-home-google-home-alexa-smartthings-home-assistant-smart-home-apps-ranked-2026), avis de 1 à 3 étoiles) : la raison de la décision est affichée. Limite : aucun utilisateur extérieur n’a testé cette interface.
 
 | Texte | Avant | Après |
 | --- | --- | --- |
@@ -146,8 +129,8 @@ Une tuile ne devient jaune qu’après la réponse de la carte. **Limite :** auc
 
 ## 9. Ce que nous n’avons pas testé
 
-- Le mode HTTPS complet sur l’iPhone.
+- Le temps de réponse et le partage de fichier sur l’iPhone avec le serveur de production.
 - La consommation de batterie du téléphone seule (estimée en section 5 ; nos relevés comprennent le partage de connexion) et celle de la carte.
 - VoiceOver et l’agrandissement du texte. Le plus petit texte fait 12 points.
-- La mise à jour à distance de la carte : elle n’existe pas.
+- L’installation complète d’une mise à jour à distance de la carte : la fonction est en place, mais ce parcours n’a pas encore été constaté.
 - La précision des lux : le capteur n’est pas étalonné.

@@ -33,7 +33,7 @@ task up
 
 Cette commande prépare les certificats et accès privés, détecte l’adresse du PC, sauvegarde la base avant sa première migration et démarre les huit services Docker sécurisés. Les volumes InfluxDB existants sont conservés. Le QR Expo et les adresses s’affichent à la fin.
 
-Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la documentation technique](docs/documentation-technique.md#installation-et-commandes). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat reconnu sur le futur VPS. La validation du téléphone est reportée au VPS à la demande de l’utilisateur. La configuration ne bascule pas automatiquement vers un broker public.
+Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la documentation technique](docs/documentation-technique.md#installation-et-commandes). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat public du serveur de production, `smartroom.frize.xyz`, en service depuis le 15 décembre 2026. La configuration ne bascule pas automatiquement vers un broker public.
 
 Sur iPhone, connecter aussi Expo dans Docker au même compte qu'Expo Go avec `task expo:login` (une seule fois ; la session est conservée après redémarrage).
 
@@ -109,7 +109,7 @@ Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque L
 
 Le firmware pilote la LED par MQTT et conserve le test de connexion.
 
-La mise à jour à distance de l’Arduino (`scripts/ota.cjs`) est codée, mais pas encore essayée sur la carte ni déployée.
+La mise à jour à distance de l’Arduino (`scripts/ota.cjs`) est en place sur la carte et le serveur. L’installation complète d’une nouvelle version à distance reste à constater.
 
 ## Références
 

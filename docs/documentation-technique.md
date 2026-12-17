@@ -1,32 +1,14 @@
 # Documentation technique SmartRoom
 
-Version documentaire du 15 décembre 2026. Le document décrit le code du dépôt à cette date et l’installation physique Arduino UNO R4 WiFi, avec ses huit services Docker (neuf en mode local, avec le relais `local-http`) et son application Expo.
+**Dépôt Git du projet :** <https://github.com/Enzo-Aveline/Dev-Mobile-IOT> (branche main)
+
+- Documentation : dossier `docs/`
+- Preuves des essais : dossier `docs/preuves/`
+- Captures de l’application : dossier `docs/images/`
+
+Version documentaire du 17 décembre 2026. Le document décrit le code du dépôt à cette date, l’installation physique Arduino UNO R4 WiFi, les services Docker et l’application Expo. Les services sont au nombre de huit en développement, neuf en mode local avec le relais `local-http`, et huit en production, où Caddy remplace Expo.
 
 Il s’adresse aux développeurs, à la personne qui exploite l’installation et aux lecteurs du projet pédagogique. Les exemples JSON illustrent des formats avec des valeurs fictives. Les adresses `HOTE_PC` et les identifiants entre chevrons doivent être remplacés dans l’environnement concerné.
-
-## Sommaire
-
-- [Fonctions et périmètre](#fonctions-et-périmètre)
-- [Architecture du système](#architecture-du-système)
-- [Organisation du dépôt](#organisation-du-dépôt)
-- [Technologies et versions](#technologies-et-versions)
-- [Matériel et acquisition](#matériel-et-acquisition)
-- [Automatisation locale](#automatisation-locale)
-- [Démarrage et fonctionnement du firmware](#démarrage-et-fonctionnement-du-firmware)
-- [Contrats MQTT](#contrats-mqtt)
-- [Résilience et horodatage](#résilience-et-horodatage)
-- [Collecteur et modèle InfluxDB](#collecteur-et-modèle-influxdb)
-- [API HTTPS](#api-https)
-- [Application mobile](#application-mobile)
-- [Sécurité et association](#sécurité-et-association)
-- [Confidentialité et RGPD](#confidentialité-et-rgpd)
-- [Installation et commandes](#installation-et-commandes)
-- [Sauvegarde et restauration](#sauvegarde-et-restauration)
-- [Migration vers un VPS](#migration-vers-un-vps)
-- [Tests et validation](#tests-et-validation)
-- [Diagnostic et maintenance](#diagnostic-et-maintenance)
-- [Limites et travaux restants](#limites-et-travaux-restants)
-- [Glossaire](#glossaire)
 
 ## Fonctions et périmètre
 
@@ -41,11 +23,11 @@ SmartRoom pilote une pièce à partir d’une température, d’une humidité, d
 | Historique | Collecteur MQTT vers InfluxDB |
 | Résilience | Tampon de mesures sur la carte et acquittement après écriture |
 | Application | Expo, React Native et TypeScript |
-| Sécurité | Association HTTPS, MQTT TLS/WSS, autorisations par rôle et par pièce |
+| Sécurité | Association HTTPS, MQTT TLS/WSS, autorisations par rôle et par pièce, mises à jour signées de la carte |
 | Vie privée | Notice, suspension, export et effacement confirmé |
-| Exploitation | Docker Compose et Task |
+| Exploitation | Docker Compose, Task et Castor |
 
-L’installation physique actuelle utilise l’UNO R4 WiFi. L’identifiant logique historique `esp32-1` permet de rattacher ses mesures aux séries existantes. Le répertoire `firmware/` conserve l’implémentation ESP32 et les fichiers de simulation. Le déploiement sécurisé courant repose sur `hardware/uno-r4-smartroom/` et `compose.secure.yaml`.
+L’installation physique actuelle utilise l’UNO R4 WiFi. L’identifiant logique historique `esp32-1` permet de rattacher ses mesures aux séries existantes. Le répertoire `firmware/` conserve l’implémentation ESP32 et les fichiers de simulation. Le déploiement sécurisé courant repose sur `hardware/uno-r4-smartroom/` et `compose.secure.yaml`, complété par `compose.prod.yaml` en production.
 
 ## Architecture du système
 
@@ -70,6 +52,8 @@ flowchart LR
   Retention[Expiration des sauvegardes] --> Snapshots[Sauvegardes locales]
 ```
 
+Ce schéma montre l’installation de développement, sur le PC. En production, Caddy reçoit les connexions du téléphone sur le port 443 et les transmet à l’API, à la passerelle et à l’enrôlement. La carte garde ses accès directs : 8443 pour l’association et 8883 pour MQTT.
+
 Le chemin de commande des lampes passe directement du téléphone au broker. Les modifications des règles passent par l’API, qui attend les confirmations MQTT de la carte. Les consultations historiques passent par l’API et InfluxDB.
 
 ### Services Docker
@@ -85,16 +69,18 @@ Le chemin de commande des lampes passe directement du téléphone au broker. Les
 | `mobile` | Serveur de développement Expo/Metro | HTTP 8081 |
 | `backup-retention` | Expiration des répertoires de sauvegarde gérés | Réseau désactivé |
 
-Les ports 8443, 8883, 8884, 3443 et 8081 sont liés à `SECURITY_BIND`. InfluxDB est publié sur la boucle locale du poste. Le service de confidentialité du collecteur utilise HTTPS sur le port interne 3003. Son contrôle de disponibilité utilise HTTP sur le port interne 3002.
+En développement, les ports 8443, 8883, 8884, 3443 et 8081 sont liés à `SECURITY_BIND`. InfluxDB est publié sur la boucle locale du poste. Le service de confidentialité du collecteur utilise HTTPS sur le port interne 3003. Son contrôle de disponibilité utilise HTTP sur le port interne 3002.
+
+En production, `compose.prod.yaml` ajoute Caddy et retire Expo. Seuls les ports 80, 443, 8443, 8883 et 8086 sont publiés. Le port 80 redirige vers HTTPS. Le port 8086 donne accès à InfluxDB à travers Caddy, avec le certificat public et l’authentification d’InfluxDB. Il est joignable depuis Internet ; la variable `INFLUX_ALLOWED_IPS` permet de le limiter à certaines adresses.
 
 ### Réseaux Docker
 
 | Réseau | Services principaux | Fonction |
 | --- | --- | --- |
 | `mqtt-backbone` | Broker, passerelle et enrôlement | Accès interne au broker |
-| `app` | Passerelle, enrôlement, API, collecteur et Expo | Communications applicatives et accès réseau nécessaires |
+| `app` | Passerelle, enrôlement, API, collecteur, Expo en développement et Caddy en production | Communications applicatives et accès réseau nécessaires |
 | `database` | InfluxDB, API et collecteur | Accès interne aux données |
-| `administration` | InfluxDB | Publication locale de son interface d’administration |
+| `administration` | InfluxDB, et Caddy en production | Publication de son interface d’administration |
 
 `mqtt-backbone` et `database` sont déclarés internes. La configuration limite les montages de secrets selon le service qui en a besoin.
 
@@ -116,6 +102,7 @@ Dev-Mobile-IOT/
 ├── hardware/uno-r4-smartroom/
 │   ├── uno-r4-smartroom.ino
 │   ├── enrollment_client.h
+│   ├── ota_update.h
 │   ├── automation_storage.h
 │   ├── ldr_sensor.h
 │   └── config.example.h
@@ -143,14 +130,19 @@ Dev-Mobile-IOT/
 │   ├── broker.js
 │   ├── policy.js
 │   ├── gateway.js
+│   ├── firmware.js
 │   ├── pki.js
 │   ├── setup.js
 │   └── backup-retention.js
 ├── scripts/
+│   ├── ota.cjs
+│   └── server/
 ├── infra/
 ├── docs/
 ├── compose.secure.yaml
 ├── compose.security-base.yaml
+├── compose.prod.yaml
+├── castor.php
 └── Taskfile.yml
 ```
 
@@ -179,7 +171,7 @@ Les versions ci-dessous proviennent des fichiers de construction et des déclara
 | Bibliothèque DHT | `1.4.6` |
 | Adafruit Unified Sensor | `1.1.15` |
 
-Le firmware physique cible le FQBN `arduino:renesas_uno:unor4wifi`. Arduino CLI et le cœur Renesas UNO doivent être disponibles sur le poste qui téléverse la carte.
+La bibliothèque Arduino Crypto `0.4.0` vérifie la signature des mises à jour de la carte. En production, Caddy utilise l’image `caddy:2`. Le firmware physique cible le FQBN `arduino:renesas_uno:unor4wifi`. Arduino CLI et le cœur Renesas UNO doivent être disponibles sur le poste qui téléverse la carte.
 
 ## Matériel et acquisition
 
@@ -546,7 +538,7 @@ La fonction `last` préserve l’état choisi pour chaque fenêtre. La moyenne c
 
 ### Contrôle des accès
 
-L’adresse publiée est `https://HOTE_PC:3443`. Les routes applicatives demandent l’en-tête `Authorization: Bearer <jeton>`. L’API vérifie le condensat du jeton, le rôle `mobile`, l’expiration et la pièce autorisée. Les réponses utilisent `Cache-Control: no-store`.
+L’adresse publiée est `https://HOTE_PC:3443` en développement et `https://smartroom.frize.xyz` en production. Les routes applicatives demandent l’en-tête `Authorization: Bearer <jeton>`. L’API vérifie le condensat du jeton, le rôle `mobile`, l’expiration et la pièce autorisée. Les réponses utilisent `Cache-Control: no-store`.
 
 `GET /health` et `GET /api/v1/privacy/notice` sont publics. Les autres routes décrites ci-dessous sont authentifiées dans le profil sécurisé.
 
@@ -733,6 +725,14 @@ La passerelle contrôle le premier paquet CONNECT, l’identité, le mot de pass
 
 La comparaison des condensats de jetons utilise `timingSafeEqual`. Les accès expirés et les registres invalides sont refusés. L’enrôlement borne les corps à 4 096 octets et les tentatives à 30 par minute et par adresse, dans une table bornée.
 
+### Mise à jour à distance de la carte (OTA)
+
+Le programme de la carte peut être remplacé sans câble. Le PC compile la nouvelle version et la signe avec une clé privée Ed25519, qui reste dans `.ota/` sur ce PC. Le fichier signé est déposé sur le serveur, dans `.security/firmware/`.
+
+Au renouvellement de ses accès, la carte annonce son numéro de version. Si une version plus récente existe, l’enrôlement répond avec un lien HTTPS valable 10 minutes et utilisable une seule fois. La carte vérifie la signature, télécharge le fichier, compare son empreinte SHA-256, puis l’installe et redémarre. Elle refuse un numéro égal ou inférieur au sien. Après trois échecs, elle n’essaie plus cette version avant son prochain redémarrage.
+
+État au 17 décembre : la fonction est active dans le firmware téléversé par USB (version 1) et sur le serveur de production. La version 2 est compilée et signée, mais son installation complète à distance n’a pas encore été constatée. Il n’y a pas de retour arrière automatique : une coupure de courant pendant l’installation demande un câble USB.
+
 ### Organisation des secrets
 
 | Emplacement | Contenu et accès attendu |
@@ -764,7 +764,7 @@ Les probes ont un périmètre précis. La santé de l’API indique la réponse 
 
 La notice `shared/privacy/notice.json` indique Enzo Aveline et `enzo.aveline72@gmail.com` comme contact. L’usage déclaré est personnel et pédagogique. La finalité est le pilotage de la pièce et la consultation des mesures pour vérifier les automatismes du projet.
 
-Le caractère strictement personnel ou domestique peut relever de l’exception prévue à l’article 2 du RGPD. Une démonstration ou une utilisation concernant d’autres personnes demande une analyse du cadre juridique et une information adaptée aux occupants. La notice devra être actualisée avec l’hébergeur et les conditions du VPS lors de la migration. [Champ d’application du RGPD](https://www.cnil.fr/fr/reglement-europeen-protection-donnees), [information des personnes](https://www.cnil.fr/fr/informer-les-personnes).
+Le caractère strictement personnel ou domestique peut relever de l’exception prévue à l’article 2 du RGPD. Une démonstration ou une utilisation concernant d’autres personnes demande une analyse du cadre juridique et une information adaptée aux occupants. La notice de l’application décrit encore l’installation sur le PC : elle doit être complétée avec l’hébergeur et les conditions du VPS. [Champ d’application du RGPD](https://www.cnil.fr/fr/reglement-europeen-protection-donnees), [information des personnes](https://www.cnil.fr/fr/informer-les-personnes).
 
 ### Données et durées
 
@@ -845,7 +845,7 @@ Le port par défaut est `/dev/ttyACM0`. Le paramètre `ARDUINO_PORT` permet d’
 
 ### Association du téléphone
 
-Le téléphone doit pouvoir joindre le serveur d’association, le WSS, l’API et le serveur Expo du poste. L’adresse du service d’association est `https://HOTE_PC:8443`.
+Le téléphone doit pouvoir joindre le serveur d’association, le WSS, l’API et le serveur Expo du poste. L’adresse du service d’association est `https://HOTE_PC:8443` en développement et `https://smartroom.frize.xyz` en production.
 
 ```bash
 task pair
@@ -853,7 +853,7 @@ task pair
 
 La commande affiche un QR code dans le terminal. Dans l’app, toucher « Scanner le QR code ». Il est valable dix minutes et une seule fois : ne pas le photographier ni le projeter. La saisie manuelle du code reste possible. Associer un téléphone déconnecte le précédent.
 
-Avec l’autorité locale, l’iPhone exige l’installation du profil public et l’activation de la confiance de cette autorité. L’empreinte à vérifier est affichée par `task status`. Le choix actuel du projet reporte cette validation HTTPS au VPS.
+Avec l’autorité locale, l’iPhone exige l’installation du profil public et l’activation de la confiance de cette autorité. L’empreinte à vérifier est affichée par `task status`. En production, cette étape disparaît : le certificat public de Let’s Encrypt est déjà reconnu par le téléphone.
 
 ### Commandes d’exploitation
 
@@ -875,6 +875,8 @@ Avec l’autorité locale, l’iPhone exige l’installation du profil public et
 | `task security:revoke -- arduino-1` | Révoquer l’accès de la carte |
 | `task expo:whoami` | Lire la session Expo |
 | `task expo:login` | Authentifier Expo en terminal |
+
+Les mêmes commandes existent avec Castor. Celles du serveur commencent par `castor prod:`, par exemple `castor prod:up`, `castor prod:pair`, `castor prod:check` et `castor prod:backups`. Les mises à jour de la carte utilisent `task ota:init`, `task ota:release` et `task ota:publish`.
 
 Une révocation peut demander une nouvelle association. Pour un backend révoqué, arrêter le service, créer son code `api-1` ou `collector-1`, retirer uniquement son fichier client `session.json`, puis le relancer.
 
@@ -914,7 +916,7 @@ Après un changement d’adresse, régénérer la configuration et recompiler le
 
 La première migration crée un snapshot dans `.security/backups/before-tls`. Le service `backup-retention` expire les répertoires gérés après sept jours, selon la date du marqueur `complete` ou celle du répertoire. Il vérifie leur âge chaque heure et fonctionne sans accès réseau.
 
-La création récurrente de nouveaux snapshots, leur chiffrement au repos et leur copie hors du PC doivent être organisés pour l’exploitation durable. Le service d’expiration gère le cycle des sauvegardes présentes dans son répertoire.
+En production, le script de déploiement installe une tâche cron qui lance `scripts/server/backup.sh` toutes les trois heures. Chaque sauvegarde contient un export InfluxDB et les secrets, et expire après sept jours. Elle reste sur le même serveur : son chiffrement et sa copie ailleurs restent à organiser.
 
 ### Ordre de restauration
 
@@ -927,22 +929,24 @@ La création récurrente de nouveaux snapshots, leur chiffrement au repos et leu
 
 `privacy:reconcile` supprime les données antérieures à la plus récente des bornes de conservation et d’effacement. Cette commande requiert le fichier de confidentialité courant. Le collecteur réapplique aussi les effacements à son démarrage. Les copies externes et les exports nécessitent le même suivi de conservation chez leur détenteur.
 
-## Migration vers un VPS
+## Production sur un VPS
 
-Le VPS est disponible, mais SmartRoom n’y est pas encore déployé. La transition demande les éléments suivants.
+SmartRoom est en production depuis le 15 décembre 2026 sur `smartroom.frize.xyz`. Le déploiement est lancé à la main avec `scripts/server/deploy.sh`. L’installation comprend les éléments suivants.
 
-- Un domaine stable et sa configuration DNS.
-- Un certificat HTTPS reconnu par les téléphones pour les services publiés.
-- Une adaptation de l’amorçage Arduino à l’hôte et à la chaîne de confiance retenus.
-- Le transfert protégé des données, autorités, associations et bornes de confidentialité.
-- Une configuration cohérente de `SECURITY_HOST`, `SECURITY_BIND` et des adresses annoncées.
-- La conservation des accès privés à InfluxDB et au broker interne.
-- Une application distribuée par un build signé pour l’usage durable.
-- Des règles d’accès réseau, des mises à jour système et une surveillance d’exploitation adaptées.
-- Une politique de sauvegardes et une recette de restauration.
-- La mise à jour de la notice avec l’hébergeur, la localisation et les destinataires des données.
+- Un domaine dont l’enregistrement DNS pointe vers le serveur.
+- Un certificat public Let’s Encrypt, obtenu et renouvelé par Caddy.
+- Une carte configurée pour ce domaine, qui fait confiance à l’autorité privée du projet sur les ports 8443 et 8883.
+- Des secrets et des certificats privés créés sur le serveur, hors de Git.
+- `SECURITY_HOST` fixé au domaine, pour les services, les certificats et les adresses annoncées.
+- Un broker interne sans port publié. InfluxDB reste joignable sur le port 8086, à travers Caddy.
+- Une application encore ouverte avec Expo Go. Un build signé reste à faire pour un usage durable.
+- Un contrôle automatique prévu toutes les heures, qui écrit un journal mais n’envoie pas d’alerte.
+- Une sauvegarde prévue toutes les trois heures, conservée sept jours sur le même serveur.
+- Une notice à compléter avec l’hébergeur, la localisation et les destinataires des données.
 
-Le serveur Expo/Metro sur HTTP sert au développement. L’exposition des services sécurisés et la distribution de l’application doivent être validées avec la topologie du VPS. Le renouvellement des certificats locaux préparés par `pki.js` est repris lors du lancement si leur validité restante passe sous sept jours. La surveillance de ces échéances et celle du certificat public devront être intégrées à l’exploitation.
+Le serveur Expo/Metro sur HTTP sert au développement et n’est pas lancé en production. Le renouvellement des certificats privés préparés par `pki.js` est repris lors du lancement si leur validité restante passe sous sept jours. Le contrôle horaire signale un certificat public qui expire dans 20 jours ou moins.
+
+Le 17 décembre, le contrôle lancé depuis Internet a réussi : API et enrôlement joignables, WebSocket du téléphone accepté, redirection vers HTTPS, API sans jeton et connexion MQTT sans identifiants refusées.
 
 ## Tests et validation
 
@@ -968,13 +972,13 @@ Les tests `live-services.cjs` modifient l’association mobile réelle. Leur ex�
 
 ### Intégration continue
 
-Le fichier `.github/workflows/ci.yml` décrit trois travaux : tests et audit des services, vérification et export de l’app, test d’intégration de la sécurité. Le déploiement automatique n’existe pas. **Le 15 décembre, elle a réussi deux fois sur la branche `develop`, en une minute environ.**
+Le fichier `.github/workflows/ci.yml` décrit trois travaux : tests et audit des services, vérification et export de l’app, test d’intégration de la sécurité. Le déploiement automatique n’existe pas. **Le 17 décembre, elle a réussi sur les branches `develop` et `main`, en une minute environ.**
 
 ### Preuves du 15 décembre 2026
 
 | Essai | Résultat | Preuve |
 | --- | --- | --- |
-| Tests unitaires | Enrôlement 10/10, collecteur 13/13, API 12/12 | `task test` |
+| Tests unitaires | Enrôlement 16/16, collecteur 13/13, API 12/12, relancés le 17 décembre | `task test` |
 | Coupure du broker, 60,1 s | 10 mesures sur 10 récupérées | `docs/preuves/2026-12-15-coupure-broker-file.txt` |
 | Coupure électrique de la carte | Perte déclarée en 14,5 s, reconnexion sans nouvelle association | `docs/preuves/2026-12-15-coupure-carte-lwt.txt` |
 | QoS 0 et QoS 1 pendant une coupure | 74 et 100 commandes reçues sur 100 | `docs/preuves/2026-12-15-qos0-qos1.txt` |
@@ -993,7 +997,7 @@ Au 27 novembre 2026, les validations du projet comprennent les éléments suivan
 - Recette d’export, suspension, reprise, effacement InfluxDB et rejet des rejeux sur un bucket temporaire.
 - Contrôle TypeScript et exports Expo pour Android, iOS et web réussis.
 
-La validation native de l’iPhone en HTTPS, notamment la feuille de partage, reste liée à la mise en service HTTPS choisie pour le VPS.
+L’iPhone a été utilisé avec le serveur de production le 16 décembre, en HTTPS et WSS : un réglage envoyé depuis l’app a bien été reçu par la carte. La feuille de partage de l’export n’a pas encore été validée dans ce mode.
 
 ## Diagnostic et maintenance
 
@@ -1027,7 +1031,7 @@ Les logs USB peuvent contenir des mesures et de la présence. Le partage de diag
 
 Conserver les lockfiles, vérifier les versions et les avis de sécurité avant une mise à jour, puis exécuter la recette adaptée. Contrôler également l’espace des volumes, la disponibilité des sauvegardes et les échéances des certificats.
 
-Une sauvegarde utile doit pouvoir être restaurée avec les règles d’effacement courantes. La vérification d’une restauration complète fait partie de la préparation de l’hébergement durable.
+Une sauvegarde utile doit pouvoir être restaurée avec les règles d’effacement courantes. Le 15 décembre, une copie de la base a été restaurée sur le PC avec le même nombre de valeurs. La restauration complète du serveur, avec ses secrets, reste à tester.
 
 ## Limites et travaux restants
 
@@ -1040,13 +1044,13 @@ Une sauvegarde utile doit pouvoir être restaurée avec les règles d’effaceme
 | Persistance du tampon | Entrées en attente perdues lors d’un redémarrage de la carte |
 | Granularité d’historique | États d’équipements relevés périodiquement, modes et raisons via le chemin connecté |
 | Secrets de la carte | Extraction possible avec accès physique à l’EEPROM |
-| Mise à jour de la carte | Par câble USB, pas de mise à jour à distance (OTA) |
+| Mise à jour de la carte | OTA signée en place, installation complète à distance à constater, pas de retour arrière automatique |
 | Batterie | Consommation de l’app seule estimée, non mesurée |
 | Autorisations | Une pièce et une identité mobile actives dans la configuration standard |
-| Sauvegardes | Expiration automatisée, création récurrente et copie externe à organiser |
+| Sauvegardes | Création et expiration automatisées, chiffrement et copie externe à organiser |
 | Confidentialité | Exports et copies externes à suivre, cadre à réévaluer pour des tiers |
-| iPhone | Confiance HTTPS et partage natif à valider sur la cible retenue |
-| VPS | Déploiement, durcissement, certificat public et validation finale à réaliser |
+| iPhone | HTTPS utilisé avec la production, partage natif à valider |
+| VPS | En service. Port 8086 d’InfluxDB joignable depuis Internet, à fermer ou à restreindre |
 
 ## Glossaire
 
@@ -1088,4 +1092,4 @@ Dans le navigateur InfluxDB, `_measurement` est le nom de la série, `_field` le
 - [Choix techniques et mesures](choix-et-mesures.md)
 - [Notice intégrée à l’application](../shared/privacy/notice.json)
 
-Les contrats décrits dans ce document sont vérifiables dans le firmware physique, `shared/SmartRoomAutomation`, `collector/`, `api/`, `enrollment/` et les deux fichiers Compose sécurisés. Les guides des étapes précédentes ont été retirés ; ils restent dans l’historique Git.
+Les contrats décrits dans ce document sont vérifiables dans le firmware physique, `shared/SmartRoomAutomation`, `collector/`, `api/`, `enrollment/` et les fichiers Compose. Les guides des étapes précédentes ont été retirés ; ils restent dans l’historique Git.
