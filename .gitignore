@@ -10,5 +10,17 @@ dist/
 .venv/
 .arduino-build/
 hardware/uno-r4-smartroom/config.local.h
+.security/
+hardware/uno-r4-smartroom/security.local.h
+hardware/uno-r4-smartroom/ota_key.local.h
+.ota/
+mobile/public/smartroom.mobileconfig
+mobile/public/smartroom-https-ca.cer
+
+**/__pycache__/
 
 .castor.stub.php
+
+# Firmware signé reçu d'un collègue : contient le mot de passe Wi-Fi compilé, ne jamais committer.
+Piece jointe/
+.DS_Store

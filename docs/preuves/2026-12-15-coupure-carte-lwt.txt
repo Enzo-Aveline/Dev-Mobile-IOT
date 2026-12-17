@@ -1,0 +1,9 @@
+Commande : node scripts/preuves/coupure-carte.cjs (vraie carte)
+Date : 2026-12-15T11:38:08+01:00
+Prêt : débrancher la carte.
+Carte débranchée : 2026-12-15T10:46:19.360Z
+Broker : 2026-12-15T10:46:33: Client arduino-1-40bdb0a3708e has exceeded timeout, disconnecting.
+Carte déclarée perdue 14.5 s après la coupure (keepalive 10 s, limite 15 s)
+Premier chronomètre arrêté à sa limite de 15 minutes : durée de reconnexion non mesurée.
+Retour de la carte (logs du broker) : 2026-12-15T10:53:59Z, reconnexion sans nouvelle association après la coupure électrique.
+App iPhone : « Carte hors ligne » à 11:53, « Pièce connectée » à 11:54 (captures du même dossier).

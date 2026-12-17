@@ -1,0 +1,37 @@
+# LOCAL TESTS ONLY: added to compose.secure.yaml by `task up:local`. Never use on a server.
+services:
+  local-http:
+    image: node:22-bookworm-slim
+    command: [node, /local-http.cjs]
+    user: '${SECURITY_UID:-1000}:${SECURITY_GID:-1000}'
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
+    ports:
+      - '${SECURITY_HOST}:9080:9080'
+      - '${SECURITY_HOST}:9081:9081'
+      - '${SECURITY_HOST}:9082:9082'
+    volumes:
+      - ./scripts/local-http.cjs:/local-http.cjs:ro
+      - ${SECURITY_DIR:-./.security}/public:/trust:ro
+    networks: [app]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:9081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  secure-mqtt:
+    environment:
+      # React Native derives the WebSocket origin from the URL it connects to.
+      SECURITY_ALLOWED_ORIGINS: http://${SECURITY_HOST}:8081,http://localhost:8081,http://127.0.0.1:8081,http://${SECURITY_HOST}:9082
+
+  mobile:
+    environment:
+      EXPO_PUBLIC_LOCAL_HTTP: '1'
+      EXPO_PUBLIC_ENROLLMENT_URL: http://${SECURITY_HOST}:9080

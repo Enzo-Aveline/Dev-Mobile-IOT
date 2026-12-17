@@ -1,0 +1,31 @@
+Commande : python3 scripts/preuves/contraste.py (calcul sur les couleurs du code)
+Date : 2026-12-15T15:02:44+01:00
+Première version de l’interface, avant et après correction
+Texte principal                  avant 13.26 OK   après 13.26 OK
+Texte secondaire sur le fond     avant  3.66 NON  après  5.41 OK
+Texte secondaire sur carte       avant  4.03 NON  après  5.96 OK
+Badge d’avertissement            avant  3.61 NON  après  5.34 OK
+Message de connexion             avant  4.49 NON  après  6.22 OK
+Onglet inactif                   avant  2.87 NON  après  5.54 OK
+Sous-titre de la pièce           avant  3.80 NON  après  5.64 OK
+Bouton principal                 avant  6.92 OK   après  6.92 OK
+
+Interface refaite (couleurs de mobile/src/components/ui.tsx et RoomScene.tsx)
+Titre sur le fond              11.17 OK
+Texte secondaire sur le fond    5.89 OK
+Texte secondaire sur carte      6.85 OK
+Texte secondaire sur champ      5.51 OK
+Choix non sélectionné           5.08 OK
+Lien et bouton secondaire       4.68 OK
+Lien sur le fond                5.01 OK
+Bouton principal                5.83 OK
+Tuile lampe allumée             8.16 OK
+Tuile chauffage actif          10.05 OK
+Avertissement                   7.14 OK
+Mode test sur le fond           7.23 OK
+Alerte température              5.54 OK
+Erreur sur le fond              6.15 OK
+Pièce de jour                   5.92 OK
+Pièce de nuit                   8.88 OK
+Pièce, état inconnu             5.59 OK
+Minimum : 4.68

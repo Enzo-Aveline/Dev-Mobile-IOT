@@ -10,8 +10,8 @@ export type Confirmation = { validated: boolean; confirmed: boolean; requestId: 
   state: Automation; configuration: Configuration | null };
 export const reasons: Record<string, string> = {
   presence_unknown: 'Présence en cours de vérification', absence: 'Pièce inoccupée', clock_invalid: 'Heure en cours de synchronisation',
-  light_invalid: 'Luminosité indisponible', bright: 'La lumière naturelle suffit', presence_day: 'Présence détectée · ambiance de jour',
-  presence_night: 'Présence détectée · ambiance du soir', temperature_invalid: 'Température indisponible',
+  light_invalid: 'Luminosité indisponible', bright: 'La lumière naturelle suffit', presence_day: 'Présence détectée, ambiance de jour',
+  presence_night: 'Présence détectée, ambiance du soir', temperature_invalid: 'Température indisponible',
   thermostat: 'Régulation selon la consigne', manual: 'Commande manuelle temporaire',
 };
 export const timeLabel = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2,'0')}:${String(minutes % 60).padStart(2,'0')}`;

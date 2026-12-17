@@ -31,9 +31,9 @@ function validState(s) {
     ['lightingRemainingSeconds','heatingRemainingSeconds'].every(k => Number.isInteger(s[k]) && s[k] >= 0 && s[k] <= 3600);
 }
 // One transaction at a time: the firmware has one acknowledgment slot.
-function createAutomationBridge({ url, prefix, room, device, timeoutMs = 12000, connect = mqtt.connect }) {
+function createAutomationBridge({ url, prefix, room, device, timeoutMs = 12000, connect = mqtt.connect, mqttOptions = {} }) {
   const client = connect(url, { clientId: `sr-api-${randomUUID()}`, clean: true, resubscribe: false,
-    reconnectPeriod: 3000, reconnectOnConnackError: true, connectTimeout: 10000, keepalive: 15 });
+    reconnectPeriod: 3000, reconnectOnConnackError: true, connectTimeout: 10000, keepalive: 15, ...mqttOptions });
   let ready = false, pending = null, tail = Promise.resolve(), queued = 0;
   client.on('connect', () => client.subscribe(['automation/state','automation/config/state','automation/ack'].map(t => `${prefix}/${t}`), { qos: 1 }, (error, grants) => {
     ready = !error && grants?.length === 3 && grants.every(g => Number(g.qos) !== 128);

@@ -1,10 +1,16 @@
 # SmartRoom
 
-Application mobile, ESP32 simulé ou Arduino UNO R4 WiFi physique, et historique MQTT/InfluxDB. La version physique utilise DHT11, PIR et la matrice intégrée pour les trois indicateurs **G** (grande lampe), **P** (petite lampe) et **C** (chauffage) : voir [le branchement et les commandes Arduino](hardware/uno-r4-smartroom/README.md). Le circuit simulé inclut PIR, LDR, deux lampes et un voyant de chauffage : voir [les nouveaux capteurs](docs/capteurs-15.md). Le moteur automatique présence/lumière/heure et les réglages MQTT persistants sont disponibles sur les deux cartes : [automatisation et commandes](docs/automatisation-16.md). L’application a été entièrement repensée pour gérer une pièce, avec commandes, activité et réglages confirmés : [tâche 17](docs/mobile-17.md).
+Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi : température, présence, luminosité, deux lampes et chauffage représentés par la matrice intégrée. Le moteur local et les réglages persistants sont décrits dans [l’automatisation](docs/documentation-technique.md#automatisation-locale), l’interface dans [la documentation technique](docs/documentation-technique.md#application-mobile).
+
+**Installation courante sécurisée : [dossier de sécurité](docs/dossier-securite.md).** Arduino → Mosquitto privé → collecteur → InfluxDB ; l’app utilise l’enrôlement, WSS et une API HTTPS authentifiée. Les anciens fichiers ESP32/Wokwi restent des archives du projet et ne sont plus utilisés par ce déploiement.
 
 Projet pédagogique React Native / IoT.
 
-Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
+La [documentation technique détaillée](docs/documentation-technique.md) décrit l’architecture, le matériel, les contrats MQTT et API, la résilience, la sécurité, la confidentialité et les procédures d’exploitation.
+
+Les résultats mesurés et les comparaisons sont dans [choix et mesures](docs/choix-et-mesures.md).
+
+**Démonstration sur iPhone :** `task up:local`, puis `task pair` et scanner le QR code dans l’app. Ce mode n’est pas chiffré entre le téléphone et le PC : réseau de confiance seulement.
 
 ## Structure
 
@@ -12,9 +18,10 @@ Pour le test de la tâche 03, suivre [la recette MQTT](docs/mqtt.md).
 - `firmware/` : firmware Arduino ESP32, circuit et configuration Wokwi.
 - `shared/SmartRoomAutomation/` : moteur autonome commun, réglages et contrats MQTT.
 - `hardware/uno-r4-smartroom/` : adaptation pour l'UNO R4 WiFi physique, réseau et capteurs configurables.
-- `api/` et `collector/` : historique HTTP et collecte MQTT vers InfluxDB.
-- `compose.yaml`, `infra/` et `Taskfile.yml` : services locaux dans Docker.
-- `docs/validation.md` : preuves et vérifications restantes.
+- `api/` et `collector/` : historique HTTPS et collecte MQTT vers InfluxDB.
+- `compose.secure.yaml`, `enrollment/`, `infra/` et `Taskfile.yml` : services locaux dans Docker.
+- `docs/preuves/` : résultats datés ; `scripts/preuves/` : scripts pour les refaire.
+- `.github/workflows/ci.yml` : tests et audits automatiques.
 
 ## Tout démarrer avec Docker
 
@@ -24,9 +31,9 @@ Prérequis : Docker Desktop démarré (ou Docker Engine avec Compose 2.20+), Bas
 task up
 ```
 
-Cette commande prépare `infra/.env` sans écraser les identifiants existants, détecte l'adresse IPv4 du PC, construit les images et démarre InfluxDB, l'API, le collecteur MQTT, Expo et le broker Mosquitto de diagnostic. Le QR code Expo et les adresses s'affichent à la fin. Les dépendances Node sont installées dans Docker ; pas besoin de lancer `npm start` dans un autre terminal.
+Cette commande prépare les certificats et accès privés, détecte l’adresse du PC, sauvegarde la base avant sa première migration et démarre les huit services Docker sécurisés. Les volumes InfluxDB existants sont conservés. Le QR Expo et les adresses s’affichent à la fin.
 
-Installer Expo Go compatible sur le téléphone, le connecter au même réseau que le PC et scanner le QR code. Wokwi reste à démarrer dans le navigateur ; le broker public EMQX reste utilisé pour la liaison téléphone ↔ ESP32. Mosquitto local sert aux diagnostics et ne remplace pas EMQX dans cette configuration.
+Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la documentation technique](docs/documentation-technique.md#installation-et-commandes). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat reconnu sur le futur VPS. La validation du téléphone est reportée au VPS à la demande de l’utilisateur. La configuration ne bascule pas automatiquement vers un broker public.
 
 Sur iPhone, connecter aussi Expo dans Docker au même compte qu'Expo Go avec `task expo:login` (une seule fois ; la session est conservée après redémarrage).
 
@@ -36,12 +43,12 @@ task logs            # Journaux (Ctrl+C quitte l'affichage)
 task qr              # Retrouver le QR code Expo
 task down            # Tout arrêter, conserver l'historique
 task restart         # Reprendre après un changement de réseau/configuration
-task test            # Tests API/collecteur et TypeScript dans Docker
+task pair            # QR code pour associer le téléphone
+task broker:logs     # Connexions au broker, sans mot de passe
+task test            # Tests des services et TypeScript dans Docker
 ```
 
-L'interface InfluxDB reste sur `http://127.0.0.1:8086` ; ses identifiants sont dans `infra/.env`. Les volumes existants `smartroom-data_influx-data` et `smartroom-data_influx-config` sont réutilisés. Sur un nouvel ordinateur, les secrets et les volumes sont créés au premier lancement.
-
-Pour choisir une interface réseau : `SMARTROOM_LAN_IP=192.168.1.10 task up`. Expo reçoit automatiquement la bonne adresse de l'API par son environnement Docker. Une application déjà ouverte doit être rechargée après un changement d'adresse. Détails : [services Docker et commandes](docs/docker.md).
+L’interface InfluxDB est sur `https://localhost:8086`, uniquement sur le PC ; les identifiants administrateur sont dans `infra/.env`. L’API et le collecteur utilisent chacun un jeton limité. Pour choisir l’adresse annoncée : `SECURITY_HOST=192.168.1.10 task up`. Après un changement d’adresse, recompiler l’Arduino et actualiser l’association mobile.
 
 ## Application sans Docker (alternative)
 
@@ -55,7 +62,7 @@ npm start
 
 Scanner le QR code avec Expo Go, téléphone et ordinateur sur le même réseau. Si le réseau bloque la connexion, essayer `npx expo start --tunnel` (installation du tunnel proposée par Expo). Si Expo Go ne prend pas en charge le SDK installé, utiliser un development build compatible.
 
-Attendu : les onglets Pièce, Activité et Réglages, avec deux lampes, chauffage, capteurs et automatisation. Les réglages sont validés par l’API puis confirmés par la carte. Le diagnostic, dans Réglages → Connexion, permet un test d’échange avec la carte. En mode manuel, l'API et le collecteur doivent être lancés séparément pour l'historique.
+Attendu : les onglets Pièce, Activité et Réglages, avec deux lampes, chauffage, capteurs et automatisation. Les réglages sont validés par l’API puis confirmés par la carte. Le diagnostic, dans Réglages → Connexion, permet un test d’échange avec la carte. L’enrôlement sécurisé et le certificat de confiance restent nécessaires pour cette méthode de lancement.
 
 Vérifications :
 
@@ -66,19 +73,19 @@ npx expo export --platform android
 
 ## Collecte des données
 
-Pour installer InfluxDB et lancer le collecteur MQTT, suivre [la procédure de collecte](docs/influxdb.md).
+`task up` lance le collecteur et InfluxDB. Le modèle des données est décrit dans [la documentation technique](docs/documentation-technique.md#collecteur-et-modèle-influxdb).
 
 ## API et historique mobile
 
-Voir [la procédure API](docs/api.md) pour démarrer le serveur et afficher l’historique sur téléphone.
+`task up` lance aussi l’API. Ses routes sont décrites dans [la documentation technique](docs/documentation-technique.md#api-https).
 
 ## Recette complète
 
-Suivre [la recette de la tâche 13](docs/recette-13.md) et relever les preuves des scénarios.
+Les essais récents sont dans [docs/preuves](docs/preuves/).
 
 ## Sécurité et oral
 
-La tâche 14 est préparée dans le [dossier de sécurité](docs/dossier-securite.md) et le [plan oral en sept chapitres](docs/preparation-oral.md). La démonstration finale reste à compléter après l'extension présence/automatisation et sa recette.
+Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI.
 
 ## Firmware et simulation
 
@@ -96,14 +103,22 @@ pio run
 
 Dans VS Code, ouvrir `firmware/` puis lancer **Wokwi: Start Simulator**. `wokwi.toml` pointe vers le binaire construit. Attendu : message série `SmartRoom: firmware ready`, LED initialement éteinte, commandable par MQTT, température et humidité affichées dans le moniteur série. Modifier le DHT22 pour contrôler les mesures.
 
-Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32 et remplir les fichiers indiqués dans [la procédure des capteurs](docs/capteurs-15.md) : `sketch.ino`, `light_sensor.h`, `automation_storage.h`, `AutomationCore.h`, `AutomationProtocol.h`, `diagram.json` et `libraries.txt`. Démarrer la simulation.
+Alternative navigateur : créer un projet ESP32 sur https://wokwi.com/projects/new/esp32 et remplir ces fichiers : `sketch.ino`, `light_sensor.h`, `automation_storage.h`, `AutomationCore.h`, `AutomationProtocol.h`, `diagram.json` et `libraries.txt`. Démarrer la simulation.
 
 Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque LED avec 220 Ω) ; DHT22 DATA GPIO15, PIR OUT GPIO27, LDR AO GPIO34 ; alimentation 3,3 V et masse commune. Les sorties suivent les règles de la tâche 16 et restent OFF tant que leurs données nécessaires manquent.
 
-Le firmware pilote la LED par MQTT et conserve le test de connexion. Voir [le test LED](docs/led.md) et [la recette MQTT](docs/mqtt.md).
+Le firmware pilote la LED par MQTT et conserve le test de connexion.
+
+La mise à jour à distance de l’Arduino (`scripts/ota.cjs`) est codée, mais pas encore essayée sur la carte ni déployée.
 
 ## Références
 
 - https://docs.expo.dev/more/create-expo/
 - https://docs.wokwi.com/vscode/platformio
 - https://docs.wokwi.com/vscode/project-config
+
+## Confidentialité et historique
+
+Dans Réglages, « Confidentialité » permet de lire la notice, suspendre l’enregistrement, exporter les 30 derniers jours dans un fichier NDJSON et demander l’effacement de l’historique de toute la pièce. Une confirmation « EFFACER » est requise. La notice est également accessible avant l’association du téléphone.
+
+Enzo Aveline a choisi 30 jours pour toutes les mesures et a indiqué `enzo.aveline72@gmail.com` comme contact. Les sauvegardes gérées expirent après 7 jours. Le service `backup-retention` vérifie leur âge chaque heure. Le [fonctionnement, la restauration et les limites du cadre personnel et pédagogique](docs/documentation-technique.md#confidentialité-et-rgpd) sont documentés.

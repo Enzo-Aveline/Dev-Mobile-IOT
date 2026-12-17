@@ -1,0 +1,30 @@
+{
+  "version": "2026-11-27",
+  "controller": "Enzo Aveline",
+  "contact": "enzo.aveline72@gmail.com",
+  "purpose": "Piloter l’éclairage et le chauffage d’une pièce et consulter les mesures pour le projet pédagogique SmartRoom.",
+  "context": "Usage personnel et démonstration pour les cours, déclaré par le responsable. Une activité strictement personnelle ou domestique peut relever de l’exception prévue à l’article 2 du RGPD. Toute démonstration traitant les données d’autres personnes demande une analyse de son cadre juridique et une information préalable.",
+  "data": [
+    "Température, humidité et luminosité",
+    "Mouvement, occupation estimée et horaires",
+    "États des lampes et du chauffage, consignes et modes",
+    "Identifiants techniques de la pièce, de la carte et de l’association"
+  ],
+  "recipients": "Le responsable de l’installation et le téléphone associé accèdent aux données de la pièce. Les services techniques SmartRoom les traitent sur le serveur configuré.",
+  "hosting": "Installation actuelle sur le PC du responsable. Un transfert vers un VPS devra être annoncé avec l’identité de l’hébergeur, sa localisation et les éventuels transferts hors Espace économique européen.",
+  "retentionDays": 30,
+  "retentionReason": "Comparer les mesures et vérifier le fonctionnement des automatismes pendant un mois pour le projet. Cette durée a été choisie par le responsable pour l’ensemble des mesures, y compris la présence.",
+  "backupDays": 7,
+  "rights": "Contactez le responsable pour accéder aux données, en obtenir une copie, demander leur rectification, leur effacement, leur limitation ou faire valoir une opposition selon le cadre applicable. La portabilité dépend de ses conditions légales. Vous pouvez saisir la CNIL sur cnil.fr.",
+  "choices": "L’historique peut être suspendu depuis les réglages. Le pilotage et les automatismes continuent avec les mesures en direct. L’occupation est une estimation du PIR et peut être erronée.",
+  "erasure": "L’effacement porte sur l’historique de toute la pièce jusqu’à l’heure de confirmation. Les nouvelles mesures reprennent si l’enregistrement reste activé. Une règle persistante empêche le retour des anciennes mesures lors d’une reconnexion ou d’une restauration encadrée.",
+  "security": "Accès associé et révocable, communications TLS et HTTPS. Le téléphone conserve le jeton de renouvellement dans son stockage sécurisé.",
+  "development": "Cette version utilise Expo Go pour le développement. Le compte et les services Expo relèvent également des conditions de confidentialité d’Expo.",
+  "sources": [
+    "https://www.cnil.fr/fr/informer-les-personnes",
+    "https://www.cnil.fr/fr/preparer-lexercice-des-droits-des-personnes",
+    "https://www.cnil.fr/fr/passer-laction/les-durees-de-conservation-des-donnees"
+  ],
+  "deviceBuffer": "La carte conserve temporairement jusqu’à 128 entrées en mémoire vive pendant les coupures. Le serveur applique la suspension, la durée de conservation et les effacements avant d’accepter un rattrapage. Une extinction de la carte efface ce tampon.",
+  "accessRetention": "Les accès temporaires expirent après 15 minutes. Le renouvellement expire après 7 jours d’inactivité. Dissocier le téléphone supprime son accès local. Le responsable peut révoquer l’association côté serveur."
+}

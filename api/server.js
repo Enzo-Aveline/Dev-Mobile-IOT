@@ -1,5 +1,10 @@
 'use strict';
 const http = require('node:http');
+const https = require('node:https');
+const fs = require('node:fs');
+const { authorizeApi } = require('../shared/security-node/auth');
+const { providerFromEnv, mqttOptions, readServiceToken } = require('../shared/security-node/client');
+const { privacyBridge,exportQuery,exportPage,notice,minimumTime } = require('./privacy');
 const { InfluxDB } = require('@influxdata/influxdb-client');
 const { createAutomationBridge, validateSettings, ControlError } = require('./automation');
 
@@ -51,9 +56,10 @@ async function jsonBody(req) {
   throw new ControlError(400, 'invalid_json', 'Document JSON invalide.');
 }
 function createServer({ query, bucket = 'smartroom', now = () => Date.now(), automation = null,
-  room = 'room-1', allowedOrigins = [] }) {
+  room = 'room-1', privacy = null, allowedOrigins = [], tls = null, authRegistry = null }) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(bucket)) throw new Error('invalid bucket');
-  return http.createServer(async (req, res) => {
+  if (authRegistry && !tls) throw new Error('Authenticated API requires HTTPS');
+  const handler = async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, body) => { res.writeHead(status); res.end(JSON.stringify(body)); };
@@ -61,11 +67,38 @@ function createServer({ query, bucket = 'smartroom', now = () => Date.now(), aut
     if (origin && !allowedOrigins.includes(origin)) return send(403, { error: 'Origine non autorisée.' });
     if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       return send(204, null);
     }
     const url = new URL(req.url, 'http://localhost');
+    if (authRegistry && !(['/health','/api/v1/privacy/notice'].includes(url.pathname) && req.method === 'GET')) {
+      const actor = authorizeApi(authRegistry,req.headers.authorization,now());
+      if (!actor) return send(401, { error: 'Association requise ou expirée.', code: 'unauthorized' });
+      if (actor.room !== room || (url.searchParams.has('room') && url.searchParams.get('room') !== actor.room)) return send(403, { error: 'Accès à cette pièce refusé.', code: 'forbidden' });
+    }
+    if (url.pathname === '/api/v1/privacy/notice' && req.method === 'GET') return send(200,notice);
+    if (url.pathname.startsWith('/api/v1/privacy')) {
+      if (!authRegistry || !privacy) return send(503,{error:'Gestion des données indisponible.'});
+      try {
+        if (url.pathname === '/api/v1/privacy/export' && req.method === 'GET') {
+          const p=parseQuery(url.searchParams,now());
+          const cutoff=minimumTime(privacy.policy(),now());
+          const start=new Date(Math.max(Date.parse(p.start),cutoff)).toISOString();
+          const rows=start >= p.end?[]:await query(exportQuery({bucket,room,start,end:p.end,cursor:url.searchParams.get('cursor')}));
+          return send(200,{...exportPage(rows),room,start,end:p.end,notice});
+        }
+        const routes={'/api/v1/privacy':'/privacy','/api/v1/privacy/recording':'/privacy/recording','/api/v1/privacy/history':'/privacy/history'};
+        const route=routes[url.pathname];
+        if (!route || !['GET','PATCH','DELETE'].includes(req.method)) return send(405,{error:'Opération inconnue.'});
+        if ((route==='/privacy' && req.method!=='GET') || (route.endsWith('/recording') && req.method!=='PATCH') || (route.endsWith('/history') && req.method!=='DELETE')) return send(405,{error:'Méthode refusée.'});
+        const body=req.method==='GET'?undefined:await jsonBody(req);
+        const result=await privacy.call(route,req.method,body,req.headers.authorization,room);
+        return send(result.status,result.data);
+      } catch(error) {
+        return send(error instanceof ControlError?error.status:503,{error:error instanceof ControlError?error.message:'Gestion des données temporairement indisponible.'});
+      }
+    }
     if (url.pathname.startsWith('/api/v1/automation')) {
       if (!automation) return send(503, { error: 'Service de commande indisponible.', code: 'service_unavailable' });
       try {
@@ -98,6 +131,11 @@ function createServer({ query, bucket = 'smartroom', now = () => Date.now(), aut
     if (!['/api/v1/history', '/api/v1/state'].includes(url.pathname)) return send(404, { error: 'Not found' });
     let p;
     try { p = parseQuery(url.searchParams, now()); } catch (error) { return send(400, { error: error.message }); }
+    if (privacy) {
+      try { p.start=new Date(Math.max(Date.parse(p.start),minimumTime(privacy.policy(),now()))).toISOString(); }
+      catch { return send(503,{error:'Règles de confidentialité indisponibles.'}); }
+      if (p.start >= p.end) return send(200,url.pathname.endsWith('/state')?{metric:p.metric,room:p.room,latest:null,ageMs:null,freshness:'unknown'}:{metric:p.metric,room:p.room,start:p.start,end:p.end,truncated:false,points:[]});
+    }
     const def = series[p.metric];
     const lamp = def.lamp ? ` and r.lamp == "${def.lamp}"` : '';
     const flux = `from(bucket: "${bucket}") |> range(start: time(v: "${p.start}"), stop: time(v: "${p.end}")) |> filter(fn: (r) => r._measurement == "${def.measurement}" and r._field == "${def.field}" and r.room == "${p.room}"${lamp}) |> group() |> sort(columns: ["_time"], desc: true) |> limit(n: 5001)`;
@@ -113,17 +151,31 @@ function createServer({ query, bucket = 'smartroom', now = () => Date.now(), aut
       }
       return send(200, { metric: p.metric, room: p.room, start: p.start, end: p.end, truncated, points: points.reverse() });
     } catch (error) { console.error('Influx query failed:', error.message); return send(503, { error: 'History unavailable' }); }
-  });
+  };
+  return tls ? https.createServer({ ...tls, minVersion:'TLSv1.2' },handler) : http.createServer(handler);
 }
 if (require.main === module) {
-  const { INFLUX_TOKEN, INFLUX_URL = 'http://127.0.0.1:8086', INFLUX_ORG = 'smartroom', INFLUX_BUCKET = 'smartroom', API_HOST = '127.0.0.1', API_PORT = '3001' } = process.env;
-  if (!INFLUX_TOKEN) { console.error('INFLUX_TOKEN is required'); process.exit(1); }
-  const client = new InfluxDB({ url: INFLUX_URL, token: INFLUX_TOKEN }).getQueryApi(INFLUX_ORG);
-  const automation = createAutomationBridge({ url: process.env.MQTT_URL || 'wss://broker.emqx.io:8084/mqtt',
-    prefix: process.env.MQTT_TOPIC_PREFIX || 'smartroom/demo-7e4c918b', room: process.env.ROOM_ID || 'room-1', device: process.env.DEVICE_ID || 'esp32-1' });
-  const server = createServer({ bucket: INFLUX_BUCKET, query: flux => client.collectRows(flux), automation,
-    room: process.env.ROOM_ID || 'room-1', allowedOrigins: (process.env.API_ALLOWED_ORIGINS || '').split(',').filter(Boolean) });
-  server.listen(Number(API_PORT), API_HOST, () => console.log(`SmartRoom API listening on ${API_HOST}:${API_PORT}`));
-  for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => { automation.close(); server.close(); });
+  async function main() {
+    const { INFLUX_URL = 'http://127.0.0.1:8086', INFLUX_ORG = 'smartroom', INFLUX_BUCKET = 'smartroom', API_HOST = '127.0.0.1', API_PORT = '3001' } = process.env;
+    const secure=process.env.SECURITY_REQUIRED==='1',token=readServiceToken();
+    if (!token || (secure && (!INFLUX_URL.startsWith('https://') || !process.env.API_AUTH_REGISTRY || !process.env.TLS_KEY_FILE || !process.env.TLS_CERT_FILE))) throw new Error('Incomplete secure API configuration');
+    const transportOptions=process.env.INFLUX_CA_FILE ? {agent:new https.Agent({ca:fs.readFileSync(process.env.INFLUX_CA_FILE),rejectUnauthorized:true,minVersion:'TLSv1.2'})} : undefined;
+    const client=new InfluxDB({url:INFLUX_URL,token,transportOptions}).getQueryApi(INFLUX_ORG);
+    let bridge=null,provider=null;
+    const connect=grant=>{bridge?.close();bridge=createAutomationBridge({url:grant?.mqtt.url || process.env.MQTT_URL || 'wss://broker.emqx.io:8084/mqtt',
+      prefix:process.env.MQTT_TOPIC_PREFIX || 'smartroom/demo-7e4c918b',room:process.env.ROOM_ID || 'room-1',device:process.env.DEVICE_ID || 'esp32-1',mqttOptions:grant?mqttOptions(grant):{}});};
+    if(secure){provider=providerFromEnv('api');provider.on('credentials',connect);provider.on('expired',()=>{bridge?.close();bridge=null;});provider.on('unavailable',()=>console.error('API enrollment temporarily unavailable'));await provider.start();}
+    else connect(null);
+    const current=()=>{if(!bridge)throw new ControlError(503,'service_unavailable','Service de commande indisponible.');return bridge;};
+    const automation={read:()=>current().read(),update:(revision,patch)=>current().update(revision,patch),mode:value=>current().mode(value)};
+    const server=createServer({bucket:INFLUX_BUCKET,query:flux=>client.collectRows(flux),automation,
+      room:process.env.ROOM_ID || 'room-1',allowedOrigins:(process.env.API_ALLOWED_ORIGINS || '').split(',').filter(Boolean),
+      privacy:secure?privacyBridge({url:'https://collector:3003',caFile:process.env.INFLUX_CA_FILE,stateFile:process.env.PRIVACY_STATE_FILE}):null,
+      authRegistry:secure?process.env.API_AUTH_REGISTRY:null,
+      tls:secure?{key:fs.readFileSync(process.env.TLS_KEY_FILE),cert:fs.readFileSync(process.env.TLS_CERT_FILE)}:null});
+    server.listen(Number(API_PORT),API_HOST,()=>console.log(`SmartRoom ${secure?'HTTPS':'HTTP'} API listening on ${API_HOST}:${API_PORT}`));
+    for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{provider?.stop();bridge?.close();server.close();});
+  }
+  main().catch(()=>{console.error('API startup failed; check service configuration and association');process.exit(1);});
 }
 module.exports = { createServer, parseQuery };

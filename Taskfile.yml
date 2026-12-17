@@ -1,7 +1,8 @@
 version: '3'
 
 vars:
-  COMPOSE: docker compose --env-file infra/.env -f compose.yaml
+  COMPOSE: docker compose --env-file infra/.env --env-file .security/compose.env -f compose.secure.yaml
+  COMPOSE_PROD: '{{.COMPOSE}} -f compose.prod.yaml'
 
 tasks:
   default:
@@ -10,34 +11,39 @@ tasks:
       - task: up
 
   setup:
-    desc: Prépare les secrets locaux et détecte l'adresse du PC
+    desc: Prépare les certificats et détecte l’adresse du PC
     cmds:
-      - bash scripts/dev.sh setup
+      - node scripts/security.cjs setup
 
   up:
     desc: Construit et démarre InfluxDB, API, collecteur, Expo et Mosquitto
     cmds:
-      - task: setup
-      - '{{.COMPOSE}} up -d --build --wait --wait-timeout 180'
-      - bash scripts/dev.sh info
+      - node scripts/security.cjs up
+      - task: qr
+
+  up:local:
+    desc: "Tests locaux uniquement : comme up, sans certificat à installer sur le téléphone (HTTP sur le Wi-Fi)"
+    env:
+      SMARTROOM_LOCAL_HTTP: '1'
+    cmds:
+      - node scripts/security.cjs up
       - task: qr
 
   down:
     desc: Arrête les services en conservant les données
     cmds:
-      - '{{.COMPOSE}} down'
+      - node scripts/security.cjs down
 
   restart:
     desc: Redémarre les services et prend en compte la configuration actuelle
     cmds:
-      - task: down
-      - task: up
+      - node scripts/security.cjs restart
+      - task: qr
 
   status:
     desc: Affiche l'état des conteneurs et leurs adresses
     cmds:
-      - '{{.COMPOSE}} ps'
-      - bash scripts/dev.sh info
+      - node scripts/security.cjs status
 
   logs:
     desc: Suit les journaux de tous les services (Ctrl+C pour quitter)
@@ -109,7 +115,7 @@ tasks:
   arduino:smartroom:setup:
     desc: Installe les bibliothèques Arduino et prépare la configuration Wi-Fi privée
     cmds:
-      - arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2'
+      - arduino-cli lib install 'DHT sensor library@1.4.6' 'Adafruit Unified Sensor@1.1.15' 'PubSubClient@2.8' 'ArduinoJson@7.4.2' 'Crypto@0.4.0'
       - 'test -f hardware/uno-r4-smartroom/config.local.h || install -m 600 hardware/uno-r4-smartroom/config.example.h hardware/uno-r4-smartroom/config.local.h'
 
   arduino:smartroom:build:
@@ -123,12 +129,12 @@ tasks:
       - bash scripts/test-automation.sh
 
   automation:status:
-    desc: Lire les décisions et réglages confirmés par la carte
+    desc: "Ancien diagnostic désactivé en mode sécurisé : utiliser l’application"
     cmds:
       - '{{.COMPOSE}} exec -T collector node automation-cli.js status'
 
   automation:auto:
-    desc: Annuler les commandes manuelles et revenir en automatique
+    desc: "Ancien diagnostic désactivé en mode sécurisé : utiliser l’application"
     cmds:
       - '{{.COMPOSE}} exec -T collector node automation-cli.js auto'
 
@@ -150,3 +156,143 @@ tasks:
       - '{{.COMPOSE}} run --rm --build --no-deps api npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps collector npm test'
       - '{{.COMPOSE}} run --rm --build --no-deps mobile npm run typecheck'
+      - npm --prefix enrollment test
+
+  ota:init:
+    desc: Crée une seule fois la clé qui signe les mises à jour de l’Arduino (reste sur ce PC)
+    cmds:
+      - arduino-cli lib install 'Crypto@0.4.0'
+      - node scripts/ota.cjs init
+
+  ota:release:
+    desc: "Compile et signe une nouvelle version de l’Arduino (ex. task ota:release -- mon.domaine)"
+    cmds:
+      - 'node scripts/ota.cjs release {{.CLI_ARGS}}'
+
+  ota:publish:
+    desc: "Met la version signée à disposition de la carte (ex. task ota:publish -- compte@serveur ; sans argument : ce PC)"
+    cmds:
+      - 'node scripts/ota.cjs publish {{.CLI_ARGS}}'
+
+  security:setup:
+    desc: Prépare les certificats locaux et l’adresse HTTPS (SECURITY_HOST pour un VPS)
+    cmds:
+      - node scripts/security.cjs setup
+
+  security:code:
+    desc: Crée un code privé valable 10 minutes (ex. task security:code -- mobile-1)
+    cmds:
+      - 'node scripts/security.cjs code {{.CLI_ARGS}}'
+
+  pair:
+    desc: Affiche le QR code qui associe le téléphone (remplace l’association actuelle)
+    cmds:
+      - node scripts/security.cjs qr
+
+  broker:logs:
+    desc: Montre les connexions, déconnexions et abonnements du broker (sans mot de passe ni contenu)
+    cmds:
+      - '{{.COMPOSE}} logs --no-log-prefix --tail=200 secure-broker'
+
+  security:revoke:
+    desc: Révoque les accès d’un appareil (ex. task security:revoke -- mobile-1)
+    cmds:
+      - 'node scripts/security.cjs revoke {{.CLI_ARGS}}'
+
+  security:arduino:pair:
+    desc: Transmet le dernier code Arduino par USB sans l’afficher
+    cmds:
+      - python3 scripts/pair-arduino.py
+
+  security:test:
+    desc: Teste l’enrôlement et un broker TLS isolé, sans modifier la pièce
+    cmds:
+      - npm --prefix enrollment ci --no-audit --no-fund
+      - npm --prefix enrollment test
+      - node enrollment/test/integration.cjs
+
+  privacy:reconcile:
+    desc: Réapplique les effacements et la rétention après une restauration InfluxDB
+    cmds:
+      - node scripts/privacy.cjs reconcile
+
+  prod:setup:
+    desc: "Production : prépare les certificats privés pour SECURITY_HOST (le domaine)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs setup
+
+  prod:up:
+    desc: "Production : construit et démarre tous les services avec Caddy (SECURITY_HOST = domaine)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs up
+
+  prod:down:
+    desc: "Production : arrête les services en conservant les données"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs down
+
+  prod:restart:
+    desc: "Production : redémarre les services"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs restart
+
+  prod:status:
+    desc: "Production : état des services"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs status
+
+  prod:logs:
+    desc: "Production : suit les journaux (Ctrl+C pour quitter)"
+    cmds:
+      - '{{.COMPOSE_PROD}} logs -f --tail=50'
+
+  prod:code:
+    desc: "Production : crée un code privé de 10 minutes (ex. task prod:code -- arduino-1)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - 'node scripts/security.cjs code {{.CLI_ARGS}}'
+
+  prod:pair:
+    desc: "Production : affiche le QR code qui associe le téléphone"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - node scripts/security.cjs qr
+
+  prod:revoke:
+    desc: "Production : révoque les accès d’un appareil (ex. task prod:revoke -- mobile-1)"
+    env:
+      SMARTROOM_PROD: '1'
+    cmds:
+      - 'node scripts/security.cjs revoke {{.CLI_ARGS}}'
+
+  prod:backup:
+    desc: "Production : sauvegarde maintenant la base InfluxDB et les secrets (7 jours)"
+    cmds:
+      - bash scripts/server/backup.sh run
+
+  prod:backups:
+    desc: "Production : liste les sauvegardes (date, âge, taille)"
+    cmds:
+      - bash scripts/server/backup.sh list
+
+  prod:backup:verify:
+    desc: "Production : contrôle la dernière sauvegarde (âge, archives lisibles, fichiers clés)"
+    cmds:
+      - bash scripts/server/backup.sh verify
+
+  prod:check:
+    desc: "Production : vérifie tout d’un coup (services, HTTPS, ports, MQTT, certificat, disque, sauvegardes)"
+    cmds:
+      - bash scripts/server/check.sh

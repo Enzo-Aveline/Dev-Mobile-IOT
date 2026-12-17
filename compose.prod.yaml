@@ -1,0 +1,28 @@
+# Profil de production : à ajouter après compose.secure.yaml (voir scripts/server/deploy.sh).
+# Caddy porte le certificat public ; seuls 80, 443, 8443, 8883 et 8086 (InfluxDB via Caddy) sont publiés.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443', '8086:8086']
+    environment:
+      SMARTROOM_DOMAIN: ${SECURITY_HOST}
+      INFLUX_ALLOWED_IPS: ${INFLUX_ALLOWED_IPS:-0.0.0.0/0 ::/0}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SECURITY_DIR}/public:/trust:ro
+      - caddy-data:/data
+    networks: [app, administration]
+  influxdb:
+    ports: !reset []
+  api:
+    ports: !reset []
+  secure-mqtt:
+    ports: !override ['8883:8883']
+    environment:
+      # mqtt.js ouvre wss://HOST:443/mqtt : l'iPhone retire « :443 » de l'origine, Android le garde.
+      SECURITY_ALLOWED_ORIGINS: https://${SECURITY_HOST},https://${SECURITY_HOST}:443
+  mobile:
+    profiles: [dev]
+volumes:
+  caddy-data:

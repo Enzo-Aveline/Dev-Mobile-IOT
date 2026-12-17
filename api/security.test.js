@@ -1,0 +1,27 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const https=require('node:https');
+const {spawnSync}=require('node:child_process');
+const {createHash,randomBytes}=require('node:crypto');
+const {createServer}=require('./server');
+test('HTTPS API rejects absent, wrong-role, expired and revoked tokens and cross-room access',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sr-api-tls-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const proc=spawnSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',dir+'/key','-out',dir+'/cert']);assert.equal(proc.status,0);
+  const token=randomBytes(32).toString('base64url'),registry=dir+'/registry',ca=fs.readFileSync(dir+'/cert');let now=1000,queried=0;
+  const save=(role='mobile',expiresAt=10000)=>fs.writeFileSync(registry,JSON.stringify({version:1,sessions:[{hash:createHash('sha256').update(token).digest('hex'),role,room:'room-1',expiresAt}]}));save();
+  assert.throws(()=>createServer({query:async()=>[],authRegistry:registry}));
+  const server=createServer({query:async()=>{queried++;return[];},authRegistry:registry,now:()=>now,tls:{key:fs.readFileSync(dir+'/key'),cert:ca}});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+  const get=(route,auth,certificate=ca)=>new Promise((resolve,reject)=>https.get(`https://127.0.0.1:${server.address().port}${route}`,{ca:certificate,headers:auth?{Authorization:'Bearer '+auth}:{}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode));}).on('error',reject));
+  assert.equal(await get('/health'),200);assert.equal(await get('/api/v1/history'),401);assert.equal(await get('/api/v1/history','wrong'),401);
+  assert.equal(await get('/api/v1/history?room=room-2',token),403);assert.equal(queried,0);
+  assert.equal(await get('/api/v1/history',token),200);assert.equal(queried,1);
+  save('collector');assert.equal(await get('/api/v1/history',token),401);
+  save();now=10001;assert.equal(await get('/api/v1/history',token),401);now=1000;
+  fs.writeFileSync(registry,JSON.stringify({version:1,sessions:[]}));assert.equal(await get('/api/v1/history',token),401);
+  await assert.rejects(get('/health',null,Buffer.from('not a trusted CA')));
+});

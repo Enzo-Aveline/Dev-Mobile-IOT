@@ -8,6 +8,7 @@ RUN npm ci --no-audit --no-fund \
 COPY --chown=node:node mobile/ ./
 COPY --chown=node:node infra/mobile-entrypoint.sh /usr/local/bin/smartroom-mobile
 RUN mkdir -p /home/node/.expo && chown node:node /home/node/.expo
+COPY --chown=node:node shared/privacy/ /shared/privacy/
 USER node
 ENTRYPOINT ["sh", "/usr/local/bin/smartroom-mobile"]
 CMD ["npx", "expo", "start", "--lan", "--port", "8081"]

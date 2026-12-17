@@ -1,0 +1,11 @@
+'use strict';
+const net=require('node:net');
+const [action,principal]=process.argv.slice(2);
+if(!['code','revoke'].includes(action) || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(principal||''))throw new Error('Usage: node admin.js code|revoke principal');
+const client=net.connect((process.env.SECURITY_DIR||'/security')+'/private/admin.sock');
+client.setTimeout(20000,()=>{console.error('Admin service unavailable');client.destroy();process.exitCode=1;});
+client.on('connect',()=>client.write(JSON.stringify({action,principal})+'\n'));
+let reply='';
+client.on('data',data=>{reply+=data;if(reply.length>4096)client.destroy();});
+client.on('end',()=>{try{const value=JSON.parse(reply);if(value.error)throw new Error(value.error);console.log(value.file?`Code écrit dans ${value.file} (validité 10 minutes).`:JSON.stringify(value));}catch{console.error('Admin command failed');process.exitCode=1;}});
+client.on('error',()=>{console.error('Admin service unavailable');process.exitCode=1;});

@@ -1,27 +1,44 @@
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRoom } from './src/useRoom';
+import { useAssociation, PairingScreen, ReconnectingScreen, Unpair } from './src/security';
+import { useRoom, linkLabels } from './src/useRoom';
 import { RoomScreen } from './src/RoomScreen';
 import { SettingsScreen } from './src/SettingsScreen';
+import { PrivacyControls } from './src/Privacy';
 import { History } from './src/History';
 import { colors, Icon, type IconName } from './src/components/ui';
 type Tab = 'room' | 'activity' | 'settings';
 const tabs: { key: Tab; name: string; icon: IconName }[] = [ { key: 'room', name: 'Pièce', icon: 'home' }, { key: 'activity', name: 'Activité', icon: 'activity' }, { key: 'settings', name: 'Réglages', icon: 'settings' } ];
+const titles: Record<Tab, string> = { room: 'Ma pièce', activity: 'Activité', settings: 'Réglages' };
 export default function App() {
-  const room = useRoom();
+  const association = useAssociation();
+  const room = useRoom(association.grant, association.rejected);
+  const [historyRevision,setHistoryRevision] = useState(0);
   const [tab, setTab] = useState<Tab>('room');
   const [visited, setVisited] = useState<Tab[]>(['room']);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   function navigate(key: Tab) { setTab(key); setVisited(v => v.includes(key) ? v : [...v,key]); scroll.current?.scrollTo({ y: 0, animated: false }); }
+  // Without access yet, the last known state is shown read-only; otherwise wait or pair.
+  const online = !!association.grant;
+  const waiting = !online && (association.associated || association.restoring);
+  const offlineView = !online && association.associated && !!room.automation;
+  if (waiting && !offlineView) return <ReconnectingScreen association={association}/>;
+  if (!online && !offlineView) return <PairingScreen association={association}/>;
   return <SafeAreaView style={s.safe}><StatusBar style="dark"/><KeyboardAvoidingView style={s.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={s.header}><View style={s.brand}><View style={s.logo}><Icon name="home" color="#fff" size={17}/></View><Text style={s.brandText}>smartroom<Text style={s.brandDot}>.</Text></Text></View><View style={s.connection}><View style={[s.dot, { backgroundColor: room.live ? colors.green : '#BDAD80' }]}/><Text style={s.connectionText}>{room.live ? 'Pièce connectée' : room.ready ? 'En attente de la carte' : 'Reconnexion…'}</Text></View></View>
+    <View style={s.header}><Text accessibilityRole="header" style={s.title}>{titles[online ? tab : 'room']}</Text><View accessible accessibilityLabel={linkLabels[room.link]} style={s.connection}><View style={[s.dot, room.live ? { backgroundColor: colors.action } : { borderWidth: 2, borderColor: colors.amber }]}/><Text style={s.connectionText}>{linkLabels[room.link]}</Text></View></View>
     <ScrollView ref={scroll} style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      <View style={[s.screen, tab !== 'room' && s.hidden]}><RoomScreen room={room} openSettings={() => navigate('settings')}/></View>
-      {visited.includes('activity') && <View style={[s.screen, tab !== 'activity' && s.hidden]}><History/></View>}
-      {visited.includes('settings') && <View style={[s.screen, tab !== 'settings' && s.hidden]}><SettingsScreen room={room}/></View>}
+      <View style={[s.screen, online && tab !== 'room' && s.hidden]}><RoomScreen room={room} openSettings={() => { if (online) navigate('settings'); }}/></View>
+      {online && visited.includes('activity') && <View style={[s.screen, tab !== 'activity' && s.hidden]}><History key={historyRevision}/></View>}
+      {online && visited.includes('settings') && <View style={[s.screen, tab !== 'settings' && s.hidden]}><SettingsScreen room={room}/><PrivacyControls onChanged={() => setHistoryRevision(v=>v+1)}/><Unpair onConfirm={() => { void association.clear(); }}/></View>}
     </ScrollView>
-    <View style={s.navWrap}><View style={s.nav}>{tabs.map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} accessibilityLabel={item.name} onPress={() => navigate(item.key)} style={s.navButton}><View style={[s.navIcon, tab === item.key && s.navIconActive]}><Icon name={item.icon} color={tab === item.key ? colors.green : '#929B90'} size={21}/></View><Text style={[s.navLabel, tab === item.key && { color: colors.green, fontWeight: '700' }]}>{item.name}</Text></Pressable>)}</View></View>
+    {online && <View accessibilityRole="tablist" style={s.nav}>{tabs.map(item => { const on = tab === item.key; return <Pressable key={item.key} accessibilityRole="tab" aria-selected={on} accessibilityLabel={item.name} onPress={() => navigate(item.key)} style={s.navButton}><View style={[s.navIcon, on && s.navIconActive]}><Icon name={item.icon} color={on ? colors.text : colors.muted} size={23}/></View><Text style={[s.navLabel, on && { color: colors.text, fontWeight: '700' }]}>{item.name}</Text></Pressable>; })}</View>}
   </KeyboardAvoidingView></SafeAreaView>;
 }
-const s = StyleSheet.create({ safe: { flex: 1, backgroundColor: colors.bg }, frame: { flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center' }, header: { paddingHorizontal: 23, paddingTop: Platform.OS === 'android' ? 25 : 12, paddingBottom: 21, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }, brand: { flexDirection: 'row', alignItems: 'center', gap: 8 }, logo: { backgroundColor: colors.green, width: 29, height: 29, borderRadius: 10, justifyContent: 'center', alignItems: 'center' }, brandText: { color: colors.text, fontSize: 18, fontWeight: '600', letterSpacing: -.8 }, brandDot: { color: colors.green }, connection: { flexDirection: 'row', alignItems: 'center', gap: 5 }, dot: { width: 5, height: 5, borderRadius: 3 }, connectionText: { color: colors.muted, fontSize: 10 }, scroll: { flex: 1 }, content: { paddingHorizontal: 21, paddingTop: 8, paddingBottom: 28 }, screen: { gap: 16 }, hidden: { display: 'none' }, navWrap: { paddingHorizontal: 21, paddingBottom: 8, paddingTop: 8, backgroundColor: colors.bg }, nav: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E8DF', borderRadius: 23, paddingVertical: 8 }, navButton: { flex: 1, alignItems: 'center', minHeight: 53, justifyContent: 'center', gap: 3 }, navIcon: { paddingHorizontal: 18, paddingVertical: 6, borderRadius: 15 }, navIconActive: { backgroundColor: '#E8EFDE' }, navLabel: { color: '#929B90', fontSize: 10 } });
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg }, frame: { flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  header: { paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? 34 : 8, paddingBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 }, title: { color: colors.text, fontSize: 30, fontWeight: '700', letterSpacing: -.5 },
+  connection: { flexDirection: 'row', alignItems: 'center', gap: 7 }, dot: { width: 10, height: 10, borderRadius: 5 }, connectionText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  scroll: { flex: 1 }, content: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 24 }, screen: { gap: 12 }, hidden: { display: 'none' },
+  nav: { flexDirection: 'row', backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 6, paddingBottom: 4 }, navButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, gap: 2 }, navIcon: { paddingHorizontal: 20, paddingVertical: 4, borderRadius: 16 }, navIconActive: { backgroundColor: '#C5DADC' }, navLabel: { color: colors.muted, fontSize: 13, fontWeight: '500' },
+});

@@ -1,0 +1,40 @@
+{$SMARTROOM_DOMAIN} {
+  @mobile path /v1/*
+  handle @mobile {
+    reverse_proxy https://enrollment:8443 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+  handle /mqtt {
+    reverse_proxy https://secure-mqtt:8884 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+  handle {
+    reverse_proxy https://api:3001 {
+      transport http {
+        tls_trust_pool file /trust/https-ca.pem
+        tls_server_name {$SMARTROOM_DOMAIN}
+      }
+    }
+  }
+}
+
+# InfluxDB pour le développement : https://DOMAINE:8086, certificat public, sans rien à installer.
+# Restreindre avec INFLUX_ALLOWED_IPS (adresses ou réseaux séparés par des espaces).
+{$SMARTROOM_DOMAIN}:8086 {
+  @denied not remote_ip {$INFLUX_ALLOWED_IPS:0.0.0.0/0 ::/0}
+  respond @denied 403
+  reverse_proxy https://influxdb:8086 {
+    transport http {
+      tls_trust_pool file /trust/https-ca.pem
+      tls_server_name influxdb
+    }
+  }
+}

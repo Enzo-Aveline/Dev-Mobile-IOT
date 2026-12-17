@@ -1,0 +1,19 @@
+Commande : node scripts/preuves/coupure-broker.cjs 60
+Date : 2026-12-15T11:31:46+01:00
+Broker arrêté  : 2026-12-15T10:31:46.601Z (demande 2026-12-15T10:31:46.344Z)
+Broker relancé : 2026-12-15T10:32:46.732Z (coupure de 60.1 s)
+Mesures de cette période en base avant la reprise : 0
+Mesures de cette période en base après la reprise : 10
+Dernière récupérée environ 8 s après la relance (contrôle toutes les 2 s)
+Plus grand écart entre deux mesures, coupure comprise : 7.8 s (cadence normale : 5 s)
+Heures des mesures prises pendant la coupure :
+  2026-12-15T10:31:50.715Z
+  2026-12-15T10:31:56.856Z
+  2026-12-15T10:32:02.567Z
+  2026-12-15T10:32:08.048Z
+  2026-12-15T10:32:14.707Z
+  2026-12-15T10:32:20.143Z
+  2026-12-15T10:32:25.73Z
+  2026-12-15T10:32:31.423Z
+  2026-12-15T10:32:36.808Z
+  2026-12-15T10:32:43.19Z

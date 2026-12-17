@@ -62,13 +62,13 @@ case "${1:-setup}" in
     echo 'Le téléphone doit pouvoir joindre le PC sur le réseau local. Source IoT : Arduino programmée ou Wokwi, une seule à la fois.'
     ;;
   qr)
-    docker compose --env-file "$config" -f compose.yaml logs --no-log-prefix --no-color mobile | awk '
+    docker compose --env-file "$config" --env-file .security/compose.env -f compose.secure.yaml logs --no-log-prefix --no-color mobile | awk '
       /^▄▄/ { qr = $0 ORS; in_qr = 1; next }
       in_qr && /^█/ { qr = qr $0 ORS; next }
       in_qr { in_qr = 0 }
       END { if (qr != "") printf "%s", qr; else print "QR indisponible : consulter task logs." }
     '
-    printf 'Expo Go : exp://%s:8081\n' "$(read_setting SMARTROOM_LAN_IP)"
+    printf 'Expo Go : exp://%s:8081\n' "$(awk -F= '$1=="SECURITY_HOST"{print $2}' .security/compose.env)"
     ;;
   *) echo 'Usage : bash scripts/dev.sh setup|info|qr' >&2; exit 1 ;;
 esac

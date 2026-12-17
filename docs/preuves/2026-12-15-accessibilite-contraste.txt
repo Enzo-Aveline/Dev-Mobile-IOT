@@ -1,0 +1,10 @@
+Commande : python3 scripts/preuves/contraste.py (calcul sur les couleurs du code)
+Date : 2026-12-15T12:06:13+01:00
+Texte principal                  avant 13.26 OK   après 13.26 OK
+Texte secondaire sur le fond     avant  3.66 NON  après  5.41 OK
+Texte secondaire sur carte       avant  4.03 NON  après  5.96 OK
+Badge d’avertissement            avant  3.61 NON  après  5.34 OK
+Message de connexion             avant  4.49 NON  après  6.22 OK
+Onglet inactif                   avant  2.87 NON  après  5.54 OK
+Sous-titre de la pièce           avant  3.80 NON  après  5.64 OK
+Bouton principal                 avant  6.92 OK   après  6.92 OK

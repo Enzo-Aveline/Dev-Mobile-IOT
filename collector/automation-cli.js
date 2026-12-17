@@ -1,4 +1,8 @@
 // Diagnostic/control via the configured broker, independently of the HTTP API.
+if (process.env.SECURITY_REQUIRED === '1') {
+  console.error('Le collecteur ne dispose plus des droits de commande. Utiliser les réglages de l’application via l’API authentifiée.');
+  process.exit(1);
+}
 const mqtt = require('mqtt');
 const { randomUUID } = require('node:crypto');
 const action = process.argv[2] || 'status';

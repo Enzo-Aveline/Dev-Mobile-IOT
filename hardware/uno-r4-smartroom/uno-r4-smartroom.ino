@@ -7,6 +7,7 @@
 #include <WiFiSSLClient.h>
 #include <RTC.h>
 #include <AutomationProtocol.h>
+#include <SensorHistory.h>
 #include "automation_storage.h"
 #include "ldr_sensor.h"
 #include <cmath>
@@ -19,7 +20,8 @@
 
 static_assert(SMARTROOM_DHT_TYPE == 0 || SMARTROOM_DHT_TYPE == 11 || SMARTROOM_DHT_TYPE == 22,
               "Choisir 0 (inconnu), 11 (DHT11) ou 22 (DHT22)");
-static_assert(SMARTROOM_MQTT_PORT == 8883, "Ce programme utilise MQTT avec TLS sur 8883");
+#include "enrollment_client.h"
+SecureAssociation association;
 #if SMARTROOM_HAS_PIR && SMARTROOM_HAS_LDR
 static_assert(SMARTROOM_PIR_PIN != SMARTROOM_LDR_PIN, "Le PIR et la LDR doivent utiliser des broches distinctes");
 #endif
@@ -39,6 +41,7 @@ DHT dht(SMARTROOM_DHT_PIN, SMARTROOM_DHT_TYPE);
 const String prefix = SMARTROOM_TOPIC_PREFIX;
 const String pingTopic = prefix + "/probe/ping";
 const String ackTopic = prefix + "/probe/ack";
+const String statusTopic = prefix + "/device/status";
 const String sensorTopic = prefix + "/sensors/room";
 const String presenceTopic = prefix + "/sensors/presence";
 const String lightTopic = prefix + "/sensors/light";
@@ -49,6 +52,10 @@ const String smallStateTopic = prefix + "/lamp/small/state";
 const String heatingSetTopic = prefix + "/heating/set";
 const String heatingStateTopic = prefix + "/heating/state";
 String clientId;
+smartroom::SensorHistory history;
+const String historyTopic = prefix + "/history/sample";
+const String historyAck = prefix + "/history/ack";
+uint32_t historyEpoch = 0, historySyncTick = 0;
 
 constexpr unsigned long SAMPLE_MS = 5000;
 unsigned long lastSample = 0;
@@ -66,6 +73,7 @@ bool wifiWasConnected = false;
 bool mqttWasConnected = false;
 bool motion = false;
 bool pirReady = false;
+bool presenceSampleValid = false;
 bool presencePending = true;
 bool largeStatePending = true;
 bool smallStatePending = true;
@@ -93,6 +101,7 @@ void syncClock() {
   RTCTime t(static_cast<time_t>(epoch));
   if (RTC.setTime(t)) {
     rtcSynchronized = true;
+    historyEpoch = epoch; historySyncTick = millis();
     Serial.println("Horloge UTC synchronisee ; horaires Europe/Paris actifs, RTC autonome hors ligne");
   }
 }
@@ -208,9 +217,14 @@ void publishControl() {
 void onMessage(char* topic, byte* payload, unsigned int length) {
   if (length == 0 || length > 1024) return;
   const String incoming(topic);
+  if (incoming == historyAck) { history.confirm(payload,length); return; }
   if (incoming == pingTopic) {
     if (length > 100) return;
-    mqtt.publish(ackTopic.c_str(), payload, length, false);
+    // PubSubClient builds the reply in the buffer that still holds this payload: without a copy,
+    // the first bytes of a QoS 0 identifier are overwritten and the app never recognises it.
+    byte reply[100];
+    memcpy(reply, payload, length);
+    mqtt.publish(ackTopic.c_str(), reply, length, false);
     return;
   }
   if (incoming.startsWith(prefix + "/") && automation.command(incoming.substring(prefix.length()+1).c_str(),payload,length,millis())) {
@@ -253,6 +267,7 @@ void pollPresence() {
   // Niveau 3,3 V correctement reconnu sur l'ADC 5 V de l'UNO R4.
   // Une tension intermédiaire ne produit pas de nouvel état de présence.
   if (raw < 0 || raw > 4095 || (raw > SMARTROOM_PIR_LOW_RAW && raw < SMARTROOM_PIR_HIGH_RAW)) {
+    presenceSampleValid = false;
     if (millis() - lastPresenceInvalidLog >= SAMPLE_MS) {
       lastPresenceInvalidLog = millis();
       Serial.print("PIR entree invalide/indeterminee raw="); Serial.println(raw);
@@ -263,9 +278,13 @@ void pollPresence() {
 #else
   const bool currentMotion = digitalRead(SMARTROOM_PIR_PIN) == HIGH;
 #endif
+  presenceSampleValid = true;
   automation.core.sampleMotion(currentMotion,millis());
   if (currentMotion != motion) {
     motion = currentMotion;
+    smartroom::HistorySample transition;
+    transition.tick = millis(); transition.motion = motion;
+    history.add(transition);
     presencePending = true;
     Serial.print("PIR motion=");
     Serial.println(motion ? "true" : "false");
@@ -287,6 +306,7 @@ void pollPresence() {
   if (mqtt.connected() && (presencePending || millis() - lastPresencePublish >= SAMPLE_MS)) {
     JsonDocument doc;
     metadata(doc);
+    doc["bufferedHistory"] = true;
     doc["motion"] = motion;
 #if SMARTROOM_PIR_ANALOG_INPUT
     doc["adcRaw"] = lastPresenceRaw;
@@ -298,6 +318,13 @@ void pollPresence() {
 }
 
 void sampleSensors() {
+  smartroom::HistorySample sample;
+  sample.tick = millis();
+  sample.periodic = true;
+  sample.large = largeOn; sample.small = smallOn; sample.heating = heatingOn;
+#if SMARTROOM_HAS_PIR
+  if (pirReady && presenceSampleValid) sample.motion = motion;
+#endif
 #if SMARTROOM_DHT_TYPE != 0
   const float temperature = dht.readTemperature();
   const float humidity = dht.readHumidity();
@@ -309,6 +336,8 @@ void sampleSensors() {
     Serial.print(" C humidity=");
     Serial.println(humidity, 1);
     JsonDocument doc;
+    sample.temperature = temperature; sample.humidity = humidity;
+    doc["bufferedHistory"] = true;
     doc["temperature"] = temperature;
     doc["humidity"] = humidity;
     publishJson(sensorTopic, doc);
@@ -327,6 +356,8 @@ void sampleSensors() {
   JsonDocument doc;
   metadata(doc);
   doc["adcRaw"] = raw;
+  sample.lightPresent = true; sample.lux = valid ? lux : NAN;
+  doc["bufferedHistory"] = true;
   doc["conversion"] = "uno-r4-divider-v2";
   doc["estimated"] = true;
   doc["valid"] = valid;
@@ -335,6 +366,14 @@ void sampleSensors() {
   if (valid) doc["lux"] = lux; else doc["lux"] = nullptr;
   publishJson(lightTopic, doc);
 #endif
+  history.add(sample);
+}
+
+// Last step before a verified update: leave cleanly, the board restarts by itself.
+void leaveBroker() {
+  if (mqtt.connected()) { mqtt.publish(statusTopic.c_str(),"offline",true); mqtt.disconnect(); }
+  transport.stop();
+  mqttWasConnected = false;
 }
 
 bool networkReady() {
@@ -375,6 +414,18 @@ bool networkReady() {
 }
 
 void maintainMqtt() {
+  if (association.maintain()) {
+    if (association.issuerEpoch >= 1704067200UL) {
+      historyEpoch = association.issuerEpoch; historySyncTick = millis();
+    }
+    mqtt.disconnect(); transport.stop(); mqttWasConnected=false; mqttAttempted=false;
+    transport.setCACert(association.ca.c_str());
+    mqtt.setServer(association.brokerHost.c_str(),association.brokerPort);
+  }
+  if (!association.valid()) {
+    if (mqtt.connected()) { mqtt.publish(statusTopic.c_str(),"offline",true); mqtt.disconnect(); }
+    return;
+  }
   if (mqtt.connected()) {
     mqtt.loop();
     return;
@@ -387,16 +438,18 @@ void maintainMqtt() {
   mqttAttempted = true;
   lastMqttAttempt = millis();
   Serial.print("MQTT TLS connecting to ");
-  Serial.print(SMARTROOM_MQTT_HOST);
+  Serial.print(association.brokerHost);
   Serial.print(':');
-  Serial.println(SMARTROOM_MQTT_PORT);
-  if (!mqtt.connect(clientId.c_str())) {
+  Serial.println(association.brokerPort);
+  // Last will (LWT): the broker publishes "offline" for us if the connection is lost.
+  if (!mqtt.connect(association.username.c_str(),association.username.c_str(),association.password.c_str(),
+                    statusTopic.c_str(),1,true,"offline")) {
     Serial.print("MQTT connect failed: ");
     Serial.println(mqtt.state());
     Serial.println("Verifier Internet, port 8883 et firmware/certificats WiFiS3");
     return;
   }
-  const bool subscribed = mqtt.subscribe(pingTopic.c_str(), 1) &&
+  const bool subscribed = mqtt.subscribe(historyAck.c_str(),1) && mqtt.subscribe(pingTopic.c_str(), 1) &&
                           mqtt.subscribe(largeSetTopic.c_str(), 1) &&
                           mqtt.subscribe(smallSetTopic.c_str(), 1) &&
                           mqtt.subscribe(heatingSetTopic.c_str(), 1) &&
@@ -409,6 +462,7 @@ void maintainMqtt() {
     return;
   }
   mqttWasConnected = true;
+  mqtt.publish(statusTopic.c_str(),"online",true);
   Serial.println("MQTT connecte ; abonnements retablis");
   publishLamp(false);
   publishLamp(true);
@@ -447,6 +501,7 @@ void setup() {
   pinMode(SMARTROOM_LDR_PIN, INPUT);
 #endif
   Serial.println("SmartRoom UNO R4 WiFi : firmware pret");
+  firmwareUpdater.announce();
   Serial.println("Matrice LED : G=grande lampe, P=petite lampe, C=chauffage ; OFF au demarrage");
   Serial.print("Modele DHT (0=inconnu/desactive) : ");
   Serial.println(SMARTROOM_DHT_TYPE);
@@ -463,24 +518,29 @@ void setup() {
   char id[32];
   snprintf(id, sizeof(id), "sr-r4-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   clientId = id;
-  // WiFiSSLClient utilise les autorités de confiance du firmware de la carte.
-  // Aucune désactivation de la validation TLS ni connexion MQTT en clair.
-  mqtt.setServer(SMARTROOM_MQTT_HOST, SMARTROOM_MQTT_PORT);
+  association.begin();
   mqtt.setCallback(onMessage);
-  mqtt.setKeepAlive(15);
+  transport.setConnectionTimeout(6000);
+  // The broker declares the card lost after 1.5 x this delay without any message.
+  mqtt.setKeepAlive(10);
   mqtt.setSocketTimeout(5);
   if (!mqtt.setBufferSize(2048)) Serial.println("Allocation du tampon MQTT impossible");
 }
 
 void loop() {
+  association.pollSerial();
   pollPresence();
   applyAutomation();
-  if (networkReady()) maintainMqtt();
+  if (networkReady()) {
+    maintainMqtt();
+    firmwareUpdater.loop(history.pending(), SMARTROOM_ENROLLMENT_HOST, SMARTROOM_ENROLLMENT_PORT, SMARTROOM_HTTPS_CA, leaveBroker);
+  }
   publishControl();
   if (millis() - lastSample >= SAMPLE_MS) {
     lastSample = millis();
     sampleSensors();
     applyAutomation(true);
   }
+  if (historyEpoch) history.send(mqtt,historyTopic,historyEpoch + uint32_t(millis()-historySyncTick)/1000);
   delay(1);
 }

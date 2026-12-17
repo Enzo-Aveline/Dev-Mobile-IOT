@@ -1,5 +1,5 @@
 // Real device test: temporarily changes settings and G/P/C, then restores settings.
-// Run on a development installation with a single board; see docs/automatisation-16.md.
+// Run on a development installation with a single board; see docs/documentation-technique.md.
 const mqtt=require('mqtt'),assert=require('node:assert/strict');
 const prefix=process.env.MQTT_TOPIC_PREFIX;
 const c=mqtt.connect(process.env.MQTT_URL,{reconnectPeriod:0,connectTimeout:10000});
