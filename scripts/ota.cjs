@@ -1,5 +1,5 @@
 'use strict';
-// Arduino remote updates: init (signing key), release (build + sign), publish (copy to the server). See docs/ota.md.
+// Arduino remote updates: init (signing key), release (build + sign), publish (copy to the server).
 const fs=require('node:fs');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');

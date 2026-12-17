@@ -1,6 +1,6 @@
 # SmartRoom — dossier de sécurité
 
-Version du 15 décembre 2026. Ce dossier remplace la version du 26 novembre, qui décrivait l’ancienne installation (Wokwi et broker public). Les commandes d’exploitation sont dans [la procédure de sécurité](securite-18.md).
+Version du 15 décembre 2026. Ce dossier remplace la version du 26 novembre, qui décrivait l’ancienne installation (Wokwi et broker public). Les commandes d’exploitation sont dans [la documentation technique](documentation-technique.md#installation-et-commandes).
 
 ## 1. Ce que l’on protège
 

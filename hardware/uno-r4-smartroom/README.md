@@ -6,7 +6,7 @@ Cette version porte les échanges MQTT de la simulation ESP32 sur le microcontr�
 
 La carte physique est programmée et transmet des mesures réelles de **DHT11** (température et humidité) et de **PIR de type HC-SR501**. L'identification du PIR repose sur son aspect sur les photos du 26 novembre 2026, sa référence n'étant pas lisible. La configuration locale utilise DHT11 sur **D2**, PIR sur **A0** et le signal du pont LDR sur **A5** (broches A0/A5 confirmées par l’utilisateur). L'utilisateur a confirmé le déplacement de l'alimentation du DHT11 sur IOREF (5V sur cette carte), le PIR restant alimenté par 5V. Le réseau a été configuré dans le fichier privé et la liaison MQTT, les mesures via USB et leur historique InfluxDB/API ont été vérifiés. Le modèle générique `config.example.h` garde les capteurs désactivés afin de ne pas supposer le matériel d'une autre installation. Aucune température, humidité ou présence de remplacement n'est publiée.
 
-Les **trois LED du simulateur sont remplacées par trois lettres indépendantes sur la matrice intégrée** : **G** à gauche pour la grande lampe, **P** au milieu pour la petite lampe, **C** à droite pour le chauffage. Une lettre allumée signifie ON ; son absence signifie OFF. Les boutons des deux lampes de l'application conservent leurs commandes. La [tâche 16](../../docs/automatisation-16.md) pilote maintenant les trois sorties selon présence, lumière et heure. Les commandes manuelles sont prioritaires cinq minutes, puis retour automatique. La LDR physique est activée ; ses lux restent estimés tant que sa résistance et sa calibration ne sont pas confirmées.
+Les **trois LED du simulateur sont remplacées par trois lettres indépendantes sur la matrice intégrée** : **G** à gauche pour la grande lampe, **P** au milieu pour la petite lampe, **C** à droite pour le chauffage. Une lettre allumée signifie ON ; son absence signifie OFF. Les boutons des deux lampes de l'application conservent leurs commandes. La tâche 16 pilote maintenant les trois sorties selon présence, lumière et heure. Les commandes manuelles sont prioritaires cinq minutes, puis retour automatique. La LDR physique est activée ; ses lux restent estimés tant que sa résistance et sa calibration ne sont pas confirmées.
 
 ## Installation et configuration
 
@@ -169,7 +169,7 @@ Le test se termine avec **G allumé, P et C éteints**. L'application peut ensui
 
 ## Automatisation et LDR physique — tâche 16
 
-Le moteur commun, les contrats MQTT, la persistance EEPROM et la recette sont décrits dans [automatisation-16.md](../../docs/automatisation-16.md). Cette étape remplace les mentions « automatisation à réaliser » et « chauffage hors historique » des comptes rendus historiques ci-dessus.
+Le moteur commun, les contrats MQTT, la persistance EEPROM et la recette sont décrits dans [la documentation technique](../../docs/documentation-technique.md). Cette étape remplace les mentions « automatisation à réaliser » et « chauffage hors historique » des comptes rendus historiques ci-dessus.
 
 ```bash
 task automation:status  # Réponse actuelle de la carte, configuration et causes

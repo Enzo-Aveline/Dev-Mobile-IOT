@@ -803,7 +803,7 @@ L’API applique la borne aux lectures pendant une interruption de la suppressio
 
 L’application fournit une notice, l’export de l’historique, sa suspension et son effacement. Le contact du responsable permet de demander une copie complémentaire, une rectification, une limitation ou une opposition selon le cadre applicable.
 
-Le responsable vérifie l’identité du demandeur, tient compte des autres occupants d’une pièce partagée, traite la demande et contrôle les copies de sauvegarde ou d’export. La procédure détaillée figure dans [la documentation de sécurité et de confidentialité](securite-18.md#confidentialité-et-exercice-des-droits).
+Le responsable vérifie l’identité du demandeur, tient compte des autres occupants d’une pièce partagée, traite la demande et contrôle les copies de sauvegarde ou d’export.
 
 ## Installation et commandes
 
@@ -853,7 +853,7 @@ task pair
 
 La commande affiche un QR code dans le terminal. Dans l’app, toucher « Scanner le QR code ». Il est valable dix minutes et une seule fois : ne pas le photographier ni le projeter. La saisie manuelle du code reste possible. Associer un téléphone déconnecte le précédent.
 
-Avec l’autorité locale, l’iPhone exige l’installation du profil public et l’activation de la confiance de cette autorité. La procédure détaillée et l’empreinte à vérifier sont présentées dans [la procédure iPhone](securite-18.md#iphone). Le choix actuel du projet reporte cette validation HTTPS au VPS.
+Avec l’autorité locale, l’iPhone exige l’installation du profil public et l’activation de la confiance de cette autorité. L’empreinte à vérifier est affichée par `task status`. Le choix actuel du projet reporte cette validation HTTPS au VPS.
 
 ### Commandes d’exploitation
 
@@ -876,7 +876,7 @@ Avec l’autorité locale, l’iPhone exige l’installation du profil public et
 | `task expo:whoami` | Lire la session Expo |
 | `task expo:login` | Authentifier Expo en terminal |
 
-Une révocation peut demander une nouvelle association. Pour un backend révoqué, arrêter le service, créer son code `api-1` ou `collector-1`, retirer uniquement son fichier client `session.json`, puis le relancer selon [la procédure d’exploitation](securite-18.md#exploitation).
+Une révocation peut demander une nouvelle association. Pour un backend révoqué, arrêter le service, créer son code `api-1` ou `collector-1`, retirer uniquement son fichier client `session.json`, puis le relancer.
 
 ### Réseau et configuration
 
@@ -929,7 +929,7 @@ La création récurrente de nouveaux snapshots, leur chiffrement au repos et leu
 
 ## Migration vers un VPS
 
-Le VPS est disponible, mais SmartRoom n’y est pas encore déployé. La procédure complète est dans [le dossier de mise en production](plan-production.md). La transition demande les éléments suivants.
+Le VPS est disponible, mais SmartRoom n’y est pas encore déployé. La transition demande les éléments suivants.
 
 - Un domaine stable et sa configuration DNS.
 - Un certificat HTTPS reconnu par les téléphones pour les services publiés.
@@ -993,7 +993,7 @@ Au 27 novembre 2026, les validations du projet comprennent les éléments suivan
 - Recette d’export, suspension, reprise, effacement InfluxDB et rejet des rejeux sur un bucket temporaire.
 - Contrôle TypeScript et exports Expo pour Android, iOS et web réussis.
 
-La validation native de l’iPhone en HTTPS, notamment la feuille de partage, reste liée à la mise en service HTTPS choisie pour le VPS. Les résultats détaillés et les réserves sont conservés dans [le journal de validation](validation.md).
+La validation native de l’iPhone en HTTPS, notamment la feuille de partage, reste liée à la mise en service HTTPS choisie pour le VPS.
 
 ## Diagnostic et maintenance
 
@@ -1083,13 +1083,9 @@ Dans le navigateur InfluxDB, `_measurement` est le nom de la série, `_field` le
 
 ## Références du dépôt
 
-- [Procédure de sécurité et confidentialité](securite-18.md)
 - [Adaptation matérielle UNO R4 WiFi](../hardware/uno-r4-smartroom/README.md)
-- [Automatisation locale](automatisation-16.md)
 - [Dossier de sécurité](dossier-securite.md)
 - [Choix techniques et mesures](choix-et-mesures.md)
-- [Dossier de mise en production](plan-production.md)
-- [Validations et résultats](validation.md)
 - [Notice intégrée à l’application](../shared/privacy/notice.json)
 
 Les contrats décrits dans ce document sont vérifiables dans le firmware physique, `shared/SmartRoomAutomation`, `collector/`, `api/`, `enrollment/` et les deux fichiers Compose sécurisés. Les guides des étapes précédentes ont été retirés ; ils restent dans l’historique Git.

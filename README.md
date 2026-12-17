@@ -1,14 +1,14 @@
 # SmartRoom
 
-Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi : température, présence, luminosité, deux lampes et chauffage représentés par la matrice intégrée. Le moteur local et les réglages persistants sont décrits dans [l’automatisation](docs/automatisation-16.md), l’interface dans [la documentation technique](docs/documentation-technique.md#application-mobile).
+Application domotique Expo pour une pièce équipée d’une Arduino UNO R4 WiFi : température, présence, luminosité, deux lampes et chauffage représentés par la matrice intégrée. Le moteur local et les réglages persistants sont décrits dans [l’automatisation](docs/documentation-technique.md#automatisation-locale), l’interface dans [la documentation technique](docs/documentation-technique.md#application-mobile).
 
-**Installation courante sécurisée : [tâche 18](docs/securite-18.md).** Arduino → Mosquitto privé → collecteur → InfluxDB ; l’app utilise l’enrôlement, WSS et une API HTTPS authentifiée. Les anciens fichiers ESP32/Wokwi restent des archives du projet et ne sont plus utilisés par ce déploiement.
+**Installation courante sécurisée : [dossier de sécurité](docs/dossier-securite.md).** Arduino → Mosquitto privé → collecteur → InfluxDB ; l’app utilise l’enrôlement, WSS et une API HTTPS authentifiée. Les anciens fichiers ESP32/Wokwi restent des archives du projet et ne sont plus utilisés par ce déploiement.
 
 Projet pédagogique React Native / IoT.
 
 La [documentation technique détaillée](docs/documentation-technique.md) décrit l’architecture, le matériel, les contrats MQTT et API, la résilience, la sécurité, la confidentialité et les procédures d’exploitation.
 
-Les résultats mesurés et les comparaisons sont dans [choix et mesures](docs/choix-et-mesures.md), la suite dans [le plan de production](docs/plan-production.md).
+Les résultats mesurés et les comparaisons sont dans [choix et mesures](docs/choix-et-mesures.md).
 
 **Démonstration sur iPhone :** `task up:local`, puis `task pair` et scanner le QR code dans l’app. Ce mode n’est pas chiffré entre le téléphone et le PC : réseau de confiance seulement.
 
@@ -33,7 +33,7 @@ task up
 
 Cette commande prépare les certificats et accès privés, détecte l’adresse du PC, sauvegarde la base avant sa première migration et démarre les huit services Docker sécurisés. Les volumes InfluxDB existants sont conservés. Le QR Expo et les adresses s’affichent à la fin.
 
-Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la procédure de sécurité](docs/securite-18.md). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat reconnu sur le futur VPS. La validation du téléphone est reportée au VPS à la demande de l’utilisateur. La configuration ne bascule pas automatiquement vers un broker public.
+Connecter le PC et l’Arduino au même réseau. Associer la carte par USB et le téléphone avec un code à usage unique selon [la documentation technique](docs/documentation-technique.md#installation-et-commandes). Le mobile requiert une connexion HTTPS de confiance : certificat local installé explicitement, ou certificat reconnu sur le futur VPS. La validation du téléphone est reportée au VPS à la demande de l’utilisateur. La configuration ne bascule pas automatiquement vers un broker public.
 
 Sur iPhone, connecter aussi Expo dans Docker au même compte qu'Expo Go avec `task expo:login` (une seule fois ; la session est conservée après redémarrage).
 
@@ -85,7 +85,7 @@ Les essais récents sont dans [docs/preuves](docs/preuves/).
 
 ## Sécurité et oral
 
-Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI. Le [plan d’oral](docs/preparation-oral.md) donne le déroulé, le plan de secours et les questions probables.
+Le [dossier de sécurité](docs/dossier-securite.md) décrit l’installation actuelle, la comparaison lab / production, les tests d’intrusion et la position RGPD et ETSI.
 
 ## Firmware et simulation
 
@@ -109,7 +109,7 @@ Câblage : grande lampe GPIO18, petite GPIO19, voyant chauffage GPIO26 (chaque L
 
 Le firmware pilote la LED par MQTT et conserve le test de connexion.
 
-La [mise à jour à distance de l’Arduino](docs/ota.md) est codée, mais pas encore essayée sur la carte ni déployée.
+La mise à jour à distance de l’Arduino (`scripts/ota.cjs`) est codée, mais pas encore essayée sur la carte ni déployée.
 
 ## Références
 
@@ -121,4 +121,4 @@ La [mise à jour à distance de l’Arduino](docs/ota.md) est codée, mais pas e
 
 Dans Réglages, « Confidentialité » permet de lire la notice, suspendre l’enregistrement, exporter les 30 derniers jours dans un fichier NDJSON et demander l’effacement de l’historique de toute la pièce. Une confirmation « EFFACER » est requise. La notice est également accessible avant l’association du téléphone.
 
-Enzo Aveline a choisi 30 jours pour toutes les mesures et a indiqué `enzo.aveline72@gmail.com` comme contact. Les sauvegardes gérées expirent après 7 jours. Le service `backup-retention` vérifie leur âge chaque heure. Le [fonctionnement, la restauration et les limites du cadre personnel et pédagogique](docs/securite-18.md#confidentialité-et-exercice-des-droits) sont documentés.
+Enzo Aveline a choisi 30 jours pour toutes les mesures et a indiqué `enzo.aveline72@gmail.com` comme contact. Les sauvegardes gérées expirent après 7 jours. Le service `backup-retention` vérifie leur âge chaque heure. Le [fonctionnement, la restauration et les limites du cadre personnel et pédagogique](docs/documentation-technique.md#confidentialité-et-rgpd) sont documentés.
